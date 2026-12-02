@@ -50,6 +50,74 @@ test.describe('Boxes in chapter text', () => {
     await expect(toggle).toContainText('Nascondi');
   });
 
+  test('on a phone a wide formula in a box scrolls inside the box, numbered or in a proof, with a Tab stop', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 740 });
+    // The formula in the text of a theorem, a numbered one, and one in the proof under it.
+    const formulas = [
+      page.locator('#teorema-1\\.4 .sb-box-body [data-wide]'),
+      page.locator('#teorema-1\\.5 .sb-box-main [data-wide]'),
+      page.locator('#teorema-1\\.5 .sb-box-proof [data-wide]'),
+    ];
+    const proof = page.locator('#teorema-1\\.5 details.sb-box-proof');
+    const check = async () => {
+      for (const formula of formulas) {
+        await formula.scrollIntoViewIfNeeded();
+        await expect(formula).toHaveAttribute('tabindex', '0');
+        await expect(formula).toHaveAttribute('aria-label', /^Formula/);
+        const found = await formula.evaluate((el) => {
+          const rect = el.getBoundingClientRect();
+          // Ancestors that cut what overflows them. The formula itself may reach past its scroll box,
+          // which scrolls to it; past that box, nothing may reach out of an ancestor that clips.
+          const cut: string[] = [];
+          const reach = (box: Element, r0: { left: number; right: number }, stopAtScroll: boolean) => {
+            for (let a = box.parentElement; a; a = a.parentElement) {
+              const style = getComputedStyle(a);
+              if (stopAtScroll && /auto|scroll/.test(style.overflowX)) return a;
+              if (!/hidden|clip/.test(`${style.overflowX} ${style.overflowY}`)) continue;
+              const r = a.getBoundingClientRect();
+              if (r0.left < r.left - 0.5 || r0.right > r.right + 0.5) cut.push(a.className || a.tagName);
+            }
+            return null;
+          };
+          // The ink of the formula: its line is as wide as the column, its parts as wide as they are drawn.
+          const math = el.querySelector('.katex-html')!;
+          const parts = [...math.children].map((part) => part.getBoundingClientRect());
+          const ink = { left: Math.min(...parts.map((r) => r.left)), right: Math.max(...parts.map((r) => r.right)) };
+          // The first box that scrolls around the formula must be the one with the Tab stop.
+          const scroller = reach(math, ink, true);
+          reach(el, rect, false);
+          const scrollable = /auto|scroll/.test(getComputedStyle(el).overflowX);
+          el.scrollLeft = 40;
+          const scrolled = el.scrollLeft;
+          el.scrollLeft = 0;
+          return {
+            wider: el.scrollWidth > el.clientWidth + 1,
+            scrollable,
+            scrolled,
+            focusableScrolls: scroller === el,
+            cut,
+            inViewport: rect.left >= 0 && rect.right <= innerWidth,
+          };
+        });
+        expect(found).toEqual({ wider: true, scrollable: true, scrolled: 40, focusableScrolls: true, cut: [], inViewport: true });
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    };
+    await check();
+    // Closed and opened again, after the phone turned while it was closed.
+    await proof.locator('summary').click();
+    await page.setViewportSize({ width: 740, height: 375 });
+    await page.setViewportSize({ width: 375, height: 740 });
+    await proof.locator('summary').click();
+    await check();
+
+    // The focused formula scrolls from the keyboard.
+    const first = formulas[0];
+    await first.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => first.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  });
+
   test('a formula reference inside a box opens its popover', async ({ page }) => {
     await page.locator('#teorema-1\\.2 .sb-fref-chip').click();
     await expect(page.locator('.sb-fref-pop')).toBeVisible();
