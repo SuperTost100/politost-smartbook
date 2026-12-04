@@ -94,6 +94,14 @@ function afterPaint(fn: () => void): void {
   requestAnimationFrame(() => setTimeout(fn, 0));
 }
 
+/**
+ * Safari and every browser on iOS print only from inside the tap or click: a `window.print()` that
+ * runs after an await is dropped without a word. There the print button prints at once.
+ */
+function printsOnlyFromTheClick(): boolean {
+  return navigator.vendor.startsWith('Apple');
+}
+
 /** Wait for every <img> in the sheet, so the print dialog never snapshots a half-loaded figure. */
 async function waitForImages(root: ParentNode, timeoutMs = 8000): Promise<void> {
   const pending = [...root.querySelectorAll('img')].filter((img) => !img.complete);
@@ -468,11 +476,17 @@ export function PrintPage({ kind }: PrintPageProps) {
   const completeRef = useRef(false);
 
   const handlePrint = useCallback(async () => {
+    // No sheet means a message took its place (no chapter chosen, for example): nothing to print.
+    const sheet = document.querySelector('.print-sheet');
+    if (!sheet) return;
+    // The button shows ready once images and fonts have loaded, so the print loses nothing; formulas
+    // not flattened yet print as KaTeX drew them, which looks the same but prints slower.
+    if (printsOnlyFromTheClick()) {
+      window.print();
+      return;
+    }
     setPrinting(true);
     try {
-      // No sheet means a message took its place (no chapter chosen, for example): nothing to print.
-      const sheet = document.querySelector('.print-sheet');
-      if (!sheet) return;
       await waitForImages(sheet);
       await document.fonts?.ready;
       // Flattening the formulas left takes far less time than it saves the browser when it prints,

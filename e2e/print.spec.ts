@@ -394,6 +394,31 @@ test.describe('Flat formulas in the print preview', () => {
     await expect(page.getByRole('button', PRINT)).toBeEnabled();
   });
 
+  // Safari and every iOS browser drop a print that runs after the click, so it cannot wait there.
+  test('in Safari, printing right away prints inside the click, without waiting for the flattening', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(Navigator.prototype, 'vendor', { get: () => 'Apple Computer, Inc.' });
+      const log = ((window as unknown as { printed: string[] }).printed = []);
+      let inClick = false;
+      window.addEventListener('click', () => (inClick = true), true);
+      window.addEventListener('click', () => (inClick = false));
+      window.print = () => {
+        log.push(`${inClick ? 'inside' : 'after'} the click`);
+      };
+      new MutationObserver((_, observer) => {
+        const button = document.querySelector<HTMLButtonElement>('button[aria-label="Stampa o salva PDF"]');
+        if (button && !button.disabled) {
+          observer.disconnect();
+          button.click();
+        }
+      }).observe(document, { subtree: true, childList: true, attributes: true });
+    });
+    await page.goto(URL, PRINT_GOTO_OPTIONS);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { printed: string[] }).printed)).toEqual(['inside the click']);
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => (window as unknown as { printed: string[] }).printed)).toHaveLength(1);
+  });
+
   test('?math=katex keeps KaTeX\'s formulas and prints them', async ({ page }) => {
     await page.addInitScript(() => {
       (window as unknown as { prints: number }).prints = 0;
