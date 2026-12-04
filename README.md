@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <a href="#start">Start</a> ·
+  <a href="#run-it-locally">Run it locally</a> ·
   <a href="docs/guida.md">Reader guide</a> ·
   <a href="docs/Self-Hosting.md">Self-hosting</a> ·
   <a href="docs/reader.md">Architecture</a>
@@ -27,23 +27,25 @@
   <img alt="Chapter 2 of the example book, 'Cosa trovi nel libro': the chapter index on the left, numbered formula 2.1 for average velocity, and the chapter's paragraphs with a reading meter on the right." src="docs/screenshots/chapter-light.png">
 </picture>
 
-## What it does
+## Inside the reader
 
 A smartbook is a course book written in Markdown with numbered formulas, exercises, exam questions, Python snippets and graphs, packed into a `.ptsb` file. Smart Builder writes them, and this reader shows them in the browser.
 
 **Read chapters.** Formulas render with KaTeX and carry numbers like a printed book. Hovering a reference such as (2.1) shows the formula without leaving the page.
 
-**Study from the formula sheet.** It collects every numbered formula from the chapters and shows one chapter at a time, or all of them, through an index by chapter. Exercises and past exam questions come with hints and step-by-step solutions. Exercises use the same index, with a difficulty filter that stays on when you change chapter. Both open on the chapter you were reading, and the end of each chapter links to its formulas and exercises.
+**Review the formulas.** The formula sheet collects every numbered formula from the chapters and shows one chapter at a time, or all of them, through an index by chapter. It opens on the chapter you were reading, and the end of each chapter links to its formulas and exercises.
+
+**Practise.** Exercises and past exam questions come with hints and step-by-step solutions. Exercises open on the chapter you were reading and use the same index, with a difficulty filter that stays on when you change chapter.
 
 **Run code and plot.** The lab runs Python in the browser through Pyodide, with numpy and matplotlib, and MATLAB scripts through numbl, a MATLAB-compatible interpreter. Graphs are computed on the device. Neither sends code to a server.
 
-**Print.** Chapters, the whole book, the formula sheet, exercises and exams each have a print preview. The whole book gets a cover, an index and each chapter on a new page, with optional exercises after each chapter (all, or 3, 5 or 10 picked across the difficulties), the formula sheet and the exam questions. Exercises print their questions first and the solutions at the end, and hints are left out. From the formula sheet it prints the chapter on screen, and from the exercises the chapter and the difficulty.
+**Print.** Chapters, the formula sheet, exercises and exams have a print preview, and the whole book prints with a cover, an index and, optionally, exercises after each chapter, the formula sheet and the exams. Solutions print at the end, so you can try the exercises first. [Print preview](docs/Print.md) has the options.
 
 **Import a book.** Drop a `.ptsb` file on the home page. It stays in that browser and isn't uploaded anywhere.
 
 The interface is in Italian, with light and dark themes. This repository ships only the example book ("Guida di esempio"). The public copy at [politost.it/reader](https://politost.it/reader) also lists the free books from [politost-books](https://github.com/SuperTost100/politost-books).
 
-## Start
+## Run it locally
 
 You need Node.js 22.22.2 or newer on the 22 line, or 24.15 or newer. CI uses 24.
 
@@ -87,7 +89,7 @@ All settings are optional. Set them in the environment or copy `.env.example` to
 | `VITE_PLATFORM_ENABLED` | `false` | Turns on sign-in, licenses and cloud books                                 |
 | `VITE_API_URL`          | empty   | Platform API address, required when the platform is on                     |
 
-All four are read at build time. The platform API and its course books live in a separate private repository.
+All four are read at build time. The platform API and its course books live in a separate private repository. To build offline, without numpy and matplotlib in the lab, set `SMARTBOOK_LAB_PACKAGES=0`.
 
 ## Checks
 
@@ -101,32 +103,18 @@ npm run test:e2e        # installs Playwright's Chromium on first run
 
 CI runs all five on every pull request and on `main`. Auth tests run only with `VITE_PLATFORM_ENABLED=true`.
 
-## Search engines
-
-The app renders in the browser, so a crawler that doesn't run JavaScript would see an empty page. On politost.it the Worker in `deploy/politost/worker.js` fixes that. For the library, each chapter, the formulario, the exercises and the exams, it sends the app's `index.html` with the page already in it: title, description, canonical, JSON-LD and the text. politost-books renders that text at build time and publishes it under `books.politost.it/pages/`, so a merged book change shows up without a reader deploy. In the browser the app replaces it with its own view.
-
-| Path under `/reader` | What the Worker sends |
-| --- | --- |
-| `/` | The library, with every published book and its chapters |
-| `/libro/<id>` | A 301 to the first chapter |
-| `/libro/<id>/capitolo/<chapter>`, `formulario`, `esercizi`, `esami` | The page, ready to index. A chapter also answers `Accept: text/markdown` with its Markdown |
-| `/libro/<id>/laboratorio`, `grafici`, `stampa/...` | The app with `noindex` |
-| `/libro/<id>` for a book that isn't published, such as an upload | The app with `noindex` |
-| `/sitemap.xml` | Every indexable page, built from the catalog |
-| Any other unknown path | The app with status 404 |
-
-When `books.politost.it` doesn't answer, the Worker sends the plain app, which loads its books the usual way.
-
 ## Documentation
 
 | Read this                                                                                           | To learn                                                  |
 | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
 | [Reader guide](docs/guida.md)                                                                       | How to use the reader, in Italian. Also served at `/docs` |
 | [Reader architecture](docs/reader.md)                                                               | Routes, components and how a book loads                   |
+| [Print preview](docs/Print.md)                                                                      | Print routes, options and how the preview is built        |
 | [Design system](design-system/README.md)                                                            | Tokens, type, icons and the logo                          |
 | [PTSB format](docs/ptsb.md)                                                                         | What a `.ptsb` file contains                              |
 | [Content format](https://github.com/SuperTost100/politost-content/blob/main/spec/content-format.md) | The Markdown syntax books are written in                  |
 | [Self-hosting](docs/Self-Hosting.md)                                                                | Building and serving the static site                      |
+| [Search engines](docs/Search-Engines.md)                                                            | How politost.it serves crawlers a rendered page           |
 | [Repository sync](docs/Repository-Sync.md)                                                          | Which repository owns what since the monorepo split       |
 
 ## Related repositories
