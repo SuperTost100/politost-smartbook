@@ -103,7 +103,7 @@ export function Home() {
       cancelText: 'Annulla',
       okButtonProps: { danger: true },
       onOk: async () => {
-        await removeUploaded(id);
+        await removeUploaded(id, user?.id ?? null);
         unregisterUploadedBook(id);
         forgetReadingPosition(id);
         refreshCatalog();

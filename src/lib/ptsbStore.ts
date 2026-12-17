@@ -1,12 +1,15 @@
 import type { StoredBookBundle } from '../types/ptsb';
 
 const DB_NAME = 'politost-smartbook';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
+/** Imported books, keyed by `[userId or '', book id]`, so each account and the signed-out reader keep their own copy. */
 const STORE = 'uploaded-books';
 /** Books downloaded from the remote catalog, keyed by `id@version`. */
 const REMOTE_STORE = 'remote-books';
 
 let connection: Promise<IDBDatabase> | null = null;
+
+const uploadKey = (userId: string | null | undefined, bookId: string): IDBValidKey => [userId ?? '', bookId];
 
 /**
  * One connection for the whole tab. It closes when another tab opens a newer DB_VERSION, so that
@@ -32,12 +35,24 @@ function openDb(): Promise<IDBDatabase> {
     };
     req.onupgradeneeded = () => {
       const db = req.result;
-      if (!db.objectStoreNames.contains(STORE)) {
-        db.createObjectStore(STORE, { keyPath: 'config.id' });
-      }
       if (!db.objectStoreNames.contains(REMOTE_STORE)) {
         db.createObjectStore(REMOTE_STORE);
       }
+      if (!db.objectStoreNames.contains(STORE)) {
+        db.createObjectStore(STORE);
+        return;
+      }
+      const old = req.transaction!.objectStore(STORE);
+      if (old.keyPath === null) return;
+      // Up to version 2 the key was `config.id` alone, so one account's import replaced another's.
+      // A key path can't change, so the rows move to a new store under their owner's key. If any
+      // step fails, the browser aborts the whole upgrade and the version 2 data stays as it was.
+      const rows = old.getAll();
+      rows.onsuccess = () => {
+        db.deleteObjectStore(STORE);
+        const store = db.createObjectStore(STORE);
+        for (const row of rows.result as StoredBookBundle[]) store.put(row, uploadKey(row.userId, row.config.id));
+      };
     };
   });
   connection = opening;
@@ -74,7 +89,7 @@ export async function listUploaded(userId: string | null): Promise<StoredBookBun
 export async function removeUploadedForUser(userId: string): Promise<string[]> {
   const db = await openDb();
   const ids = (await readAll(db)).filter((row) => row.userId === userId).map((row) => row.config.id);
-  await Promise.all(ids.map((id) => removeUploaded(id)));
+  await Promise.all(ids.map((id) => removeUploaded(id, userId)));
   return ids;
 }
 
@@ -82,17 +97,18 @@ export async function saveUploaded(bundle: StoredBookBundle): Promise<void> {
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, 'readwrite');
-    tx.objectStore(STORE).put(bundle);
+    tx.objectStore(STORE).put(bundle, uploadKey(bundle.userId, bundle.config.id));
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
 }
 
-export async function removeUploaded(id: string): Promise<void> {
+/** Delete one user's copy of a book; `null` is the signed-out reader's copy. */
+export async function removeUploaded(id: string, userId: string | null): Promise<void> {
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, 'readwrite');
-    tx.objectStore(STORE).delete(id);
+    tx.objectStore(STORE).delete(uploadKey(userId, id));
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
