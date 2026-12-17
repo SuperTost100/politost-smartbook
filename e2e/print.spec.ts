@@ -729,6 +729,36 @@ test.describe('Print shortcut', () => {
     expect(await prints()).toBe(1);
   });
 
+  test.describe('with an image that never loads', () => {
+    // The page itself must request the image, so the route can hold it.
+    test.use({ serviceWorkers: 'block' });
+
+    test('a second Ctrl+P during the wait for images opens no second dialog', async ({ page }) => {
+      // The ready state and each print give up on images after 8 s.
+      test.setTimeout(60_000);
+      await page.route('**/cosa-trovi*.svg', () => {});
+      await page.addInitScript(() => {
+        const counter = window as unknown as { prints: number };
+        counter.prints = 0;
+        window.print = () => {
+          counter.prints += 1;
+        };
+      });
+      const prints = () => page.evaluate(() => (window as unknown as { prints: number }).prints);
+      const press = () => page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', ctrlKey: true, cancelable: true, bubbles: true })));
+      await page.goto('/libro/esempio/stampa/libro', { waitUntil: 'domcontentloaded' });
+      await expect(page.getByRole('button', { name: 'Stampa o salva PDF' })).toBeEnabled({ timeout: 20_000 });
+
+      await press();
+      await page.waitForTimeout(1000);
+      await press();
+      await expect.poll(prints, { timeout: 15_000 }).toBe(1);
+      // The second press would have printed about a second after the first.
+      await page.waitForTimeout(2500);
+      expect(await prints()).toBe(1);
+    });
+  });
+
   test('a queued Ctrl+P is dropped when no chapter is left to print', async ({ page }) => {
     await page.addInitScript(() => {
       const counter = window as unknown as { prints: number };

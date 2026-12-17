@@ -491,12 +491,15 @@ export function PrintPage({ kind }: PrintPageProps) {
     // Only the call that owns the print sets and clears the state.
     let owner = false;
     try {
-      await waitForImages(sheet);
-      // After an await: the compiler lint forbids reading a ref in code render might call.
+      // The claim comes after an await, because the compiler lint forbids reading a ref in code
+      // render might call. A microtask is enough, and it comes before the wait for images, which can
+      // last seconds: a second press during that wait must find the print taken.
+      await Promise.resolve();
       if (printingRef.current) return;
       printingRef.current = true;
       owner = true;
       setPrinting(true);
+      await waitForImages(sheet);
       await document.fonts?.ready;
       // Flattening the formulas left takes far less time than it saves the browser when it prints,
       // so they are flattened first (docs/Print.md). A fast-print sheet has KaTeX only where Temml
