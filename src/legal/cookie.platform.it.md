@@ -20,7 +20,15 @@ Non sono cookie e non tracciano la navigazione fra siti.
 
 **`pwa-install-snooze-until`.** Se chiudi l'avviso di installazione sul telefono, salviamo fino a quando non mostrarlo di nuovo. L'intervallo è 14 giorni. Serve solo a non ripetere l'avviso.
 
+**`politost-print-formulas`.** Chiave in localStorage, usata dalla pagina di stampa. La prima volta che apri l'anteprima, se serve, misuriamo quanti millisecondi impiega il dispositivo a impaginare alcune formule e salviamo quel numero con la versione del metodo di misura, così sappiamo se stampare le formule nel modo «Migliore» o in quello «Veloce». Se scegli tu uno dei due modi, salviamo anche la tua scelta, che vale per tutti i libri su quel browser. Resta sul browser e non arriva al server.
+
 **`politost-last-read`.** Chiave in localStorage. Per ogni libro aperto su quel browser salva l'ultimo capitolo letto, con numero e titolo, e, se avevi superato il primo paragrafo, anche il paragrafo a cui eri arrivato, sempre con numero e titolo. Salva inoltre quanto del capitolo hai letto e quando, così la home può proporti «Riprendi» partendo dal libro letto per ultimo. Resta sul browser e non arriva al server. «Rimuovi da questo dispositivo» cancella la posizione di quel libro. «Esci» cancella le posizioni di tutti i libri, così chi usa il browser dopo di te non vede dove eri arrivato.
+
+**`politost-scroll-anchors`.** Chiave in sessionStorage. Per ogni pagina della cronologia della scheda salva il paragrafo che avevi in cima allo schermo, così tornando indietro, andando avanti o ricaricando ritrovi lo stesso punto del capitolo. Tiene al massimo le ultime 100 pagine e dura quanto la sessione della scheda: di solito sparisce quando la chiudi, ma il browser può ripristinarla se riapri la scheda chiusa.
+
+**`ptsb-print-options`.** Chiave in sessionStorage. Per ogni libro salva le opzioni che hai scelto nell'anteprima di stampa, per esempio i capitoli e le soluzioni, così riaprendo l'anteprima le ritrovi. Come la chiave precedente, dura quanto la sessione della scheda.
+
+**`politost-oauth-next`.** Chiave in sessionStorage. Quando usi «Accedi con Google» salva la pagina del reader da cui sei partito, per riportarti lì al ritorno. La cancelliamo appena la leggiamo.
 
 **IndexedDB `politost-smartbook`.** Contiene i file `.ptsb` che importi. Restano su quel browser. «Rimuovi da questo dispositivo» cancella un libro. Uscendo dall'account cancelliamo le copie collegate al tuo utente.
 
