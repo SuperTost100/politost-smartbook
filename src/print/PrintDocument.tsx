@@ -35,9 +35,9 @@ interface PrintDocumentProps {
   progress: string | null;
 }
 
-/** CSS string literal; the value only ever lands inside `content: "…"`. */
+/** CSS string literal; the value only ever lands inside `content: "…"`. A form feed also ends a CSS string. */
 function cssString(value: string): string {
-  return `"${value.replace(/[\\"]/g, '\\$&').replace(/[\r\n]+/g, ' ')}"`;
+  return `"${value.replace(/[\\"]/g, '\\$&').replace(/[\r\n\f]+/g, ' ')}"`;
 }
 
 /** A CSS identifier for a named page. */

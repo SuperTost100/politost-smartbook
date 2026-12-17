@@ -60,6 +60,22 @@ test.describe('Lab', () => {
     await expect(page.locator('.sb-code-out pre')).toContainText('r = 1 m', { timeout: 6_000 });
   });
 
+  test('code in the lab cannot reach the books stored on this browser', async ({ page }) => {
+    // An imported book's ide.json could carry this snippet; the student only has to click Esegui.
+    await page.evaluate(() => new Promise((resolve) => { indexedDB.open('probe').onsuccess = resolve; }));
+    const output = await run(page, 'import js\nprint(js.indexedDB, js.caches)\njs.indexedDB.deleteDatabase("probe")');
+    await expect(output).toContainText("AttributeError");
+    // The getter on the prototype is the other way to it.
+    const viaPrototype = await run(page, [
+      'import js',
+      'd = js.Object.getOwnPropertyDescriptor(js.WorkerGlobalScope.prototype, "indexedDB")',
+      'print("getter" if getattr(d, "get", None) else "no getter")',
+    ].join('\n'));
+    await expect(viaPrototype).toHaveText('no getter');
+    expect(await page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name))).toContain('probe');
+    await expect(await run(page, 'print("ancora")')).toHaveText('ancora');
+  });
+
   test('numpy and matplotlib load from our origin and figures show under the output', async ({ page }) => {
     const cdn: string[] = [];
     page.on('request', (req) => {

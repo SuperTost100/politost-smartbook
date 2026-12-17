@@ -95,6 +95,15 @@ function getRunner(): Promise<Runner> {
         /* @vite-ignore */ new URL(`${PYODIDE_PATH}pyodide.mjs`, self.location.origin).href
       ) as { loadPyodide: (opts: { indexURL: string }) => Promise<PyodideInterface> };
       const pyodide = await loadPyodide({ indexURL: PYODIDE_PATH });
+      // Student code reaches this worker's globals through Pyodide's `js` module, and the worker
+      // shares the page's origin. The lab stores nothing, so a snippet from an imported book gets
+      // no way to delete the books and catalog copies kept in IndexedDB or the offline cache.
+      // The getters live on WorkerGlobalScope.prototype, which code can still reach, so they go there.
+      for (const name of ['indexedDB', 'caches']) {
+        for (let o: object | null = self; o; o = Object.getPrototypeOf(o)) {
+          if (Object.prototype.hasOwnProperty.call(o, name)) Object.defineProperty(o, name, { value: undefined });
+        }
+      }
       const scope = pyodide.globals.get('dict')();
       pyodide.runPython(RUNNER, { globals: scope });
       return { pyodide, run: scope.get('run'), imports: scope.get('imports'), loaded: new Set<string>() };
