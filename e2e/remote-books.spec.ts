@@ -181,8 +181,19 @@ test.describe('Remote books', () => {
 
     release();
     await arrived;
-    // Time for the first book to be parsed and stored, which is when it used to clear the error.
-    await page.waitForTimeout(1000);
+    // The first book is stored once it has been parsed, just before the page gets it, which is
+    // when it used to clear the error. Parsing can take seconds on a slow machine.
+    await expect.poll(() => page.evaluate(() => new Promise<boolean>((resolve) => {
+      const open = indexedDB.open('politost-smartbook');
+      open.onsuccess = () => {
+        const keys = open.result.transaction('remote-books').objectStore('remote-books').getAllKeys();
+        keys.onsuccess = () => {
+          open.result.close();
+          resolve(keys.result.some((key) => String(key).startsWith('remoto@')));
+        };
+      };
+    })), { timeout: 15_000 }).toBe(true);
+    await page.waitForTimeout(500);
     await expect(page.getByRole('heading', { level: 1, name: 'Non riesco ad aprire il libro' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Riprova' })).toBeVisible();
   });
