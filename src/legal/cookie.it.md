@@ -22,7 +22,7 @@ Nessuna di queste chiavi arriva al server o traccia la navigazione fra siti.
 
 **IndexedDB `politost-smartbook`.** Contiene due cose. I file `.ptsb` che importi, che restano finché usi «Rimuovi da questo dispositivo». Le copie dei libri del catalogo che hai aperto, una per libro, così si riaprono senza rete. Quando esce una versione nuova di un libro, la copia vecchia viene sostituita.
 
-**Cache `smartbook-static-v4`.** Un service worker tiene in cache la struttura dell'app, le icone e il manifest, per aprire il reader anche senza rete.
+**Cache `smartbook-…`.** Un service worker tiene in cache la struttura dell'app, le icone, il manifest e i file del reader che hai già aperto, per aprire il reader anche senza rete. Il nome finisce con il codice della versione del reader, per esempio `smartbook-6f1f58593aaf`. Restano solo le cache delle ultime due versioni: quando ne esce una nuova, quelle più vecchie vengono cancellate.
 
 ## Analitici
 
