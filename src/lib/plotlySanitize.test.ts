@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sanitizePlotlyConfig } from './plotlySanitize.ts';
+import { functionGraphConfig, sanitizePlotlyConfig } from './plotlySanitize.ts';
 
 test('plotly allowlist keeps a bar chart and drops unknown keys and HTML', () => {
   const cleaned = sanitizePlotlyConfig(
@@ -74,4 +74,20 @@ test('scaleanchor and scaleratio count only on axes', () => {
   assert.deepEqual((cleaned?.data[0] as { marker?: unknown }).marker, {});
   assert.equal(cleaned?.layout.scaleanchor, undefined);
   assert.deepEqual(cleaned?.layout.legend, {});
+});
+
+test('a function graph without a valid xDomain or functions is not drawn', () => {
+  const fn = [{ fn: 'x^2' }];
+  assert.equal(functionGraphConfig(undefined), null);
+  assert.equal(functionGraphConfig({ functions: fn }), null);
+  assert.equal(functionGraphConfig({ functions: fn, xDomain: [1, 1] }), null);
+  assert.equal(functionGraphConfig({ functions: fn, xDomain: [0, 'a'] }), null);
+  assert.equal(functionGraphConfig({ functions: [], xDomain: [0, 1] }), null);
+  assert.equal(functionGraphConfig({ functions: [{ fn: 3 }], xDomain: [0, 1] }), null);
+});
+
+test('a function graph keeps valid fields and drops a bad yDomain or label', () => {
+  assert.deepEqual(functionGraphConfig({ functions: [{ fn: 'x', label: 'retta' }], xDomain: [-1, 1], yDomain: [2, 1], xLabel: 5, yLabel: 'y' }), {
+    functions: [{ fn: 'x', label: 'retta' }], xDomain: [-1, 1], yDomain: undefined, xLabel: undefined, yLabel: 'y',
+  });
 });

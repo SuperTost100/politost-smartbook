@@ -89,3 +89,38 @@ export function sanitizePlotlyConfig(
   }
   return { data: traces, layout: cleanedLayout };
 }
+
+export interface FunctionGraph {
+  functions: { fn: string; label?: string }[];
+  xDomain: [number, number];
+  yDomain?: [number, number];
+  xLabel?: string;
+  yLabel?: string;
+}
+
+/** Two finite numbers, lower first, as the content-core validator asks for an axis range. */
+function asRange(value: unknown): [number, number] | undefined {
+  if (!Array.isArray(value) || value.length !== 2) return undefined;
+  const [lo, hi] = value;
+  return typeof lo === 'number' && typeof hi === 'number' && Number.isFinite(lo) && Number.isFinite(hi) && lo < hi
+    ? [lo, hi]
+    : undefined;
+}
+
+/**
+ * A `function` graph's config, or null when it can't be drawn. The validator only warns about a
+ * missing function or `xDomain`, so imported books can still contain such a graph.
+ */
+export function functionGraphConfig(config: unknown): FunctionGraph | null {
+  if (!isPlainObject(config)) return null;
+  const xDomain = asRange(config.xDomain);
+  const fns = config.functions;
+  if (!xDomain || !Array.isArray(fns) || fns.length === 0) return null;
+  const functions: FunctionGraph['functions'] = [];
+  for (const f of fns) {
+    if (!isPlainObject(f) || typeof f.fn !== 'string' || !f.fn.trim()) return null;
+    functions.push({ fn: f.fn, label: typeof f.label === 'string' ? f.label : undefined });
+  }
+  const label = (value: unknown) => (typeof value === 'string' ? value : undefined);
+  return { functions, xDomain, yDomain: asRange(config.yDomain), xLabel: label(config.xLabel), yLabel: label(config.yLabel) };
+}

@@ -31,11 +31,27 @@ export interface CatalogConfigInput {
   assets?: Record<string, string>;
 }
 
-function sectionFlag(entry: CatalogConfigInput, key: SectionKey): SmartbookConfig['sections'][SectionKey] {
-  const flag = entry.sections?.[key];
+function sectionFlag(sections: CatalogConfigInput['sections'], key: SectionKey): SmartbookConfig['sections'][SectionKey] {
+  const flag = sections?.[key];
   const fallback = SECTION_FALLBACK[key];
   if (!flag || typeof flag.enabled !== 'boolean') return fallback;
   return { enabled: flag.enabled, label: flag.label ?? fallback.label };
+}
+
+/**
+ * Every section with a valid flag. The validator only warns about a missing or partial
+ * `sections`, so imported and catalog books can lack some: those stay off, chapters on.
+ */
+export function sectionsWithFallback(sections: CatalogConfigInput['sections']): SmartbookConfig['sections'] {
+  return {
+    smartbook: sectionFlag(sections, 'smartbook'),
+    formulario: sectionFlag(sections, 'formulario'),
+    esercizi: sectionFlag(sections, 'esercizi'),
+    esami: sectionFlag(sections, 'esami'),
+    ide: sectionFlag(sections, 'ide'),
+    grafici: sectionFlag(sections, 'grafici'),
+    risposte: sectionFlag(sections, 'risposte'),
+  };
 }
 
 export function catalogEntryToConfig(entry: CatalogConfigInput): SmartbookConfig {
@@ -44,15 +60,7 @@ export function catalogEntryToConfig(entry: CatalogConfigInput): SmartbookConfig
     title: entry.title,
     subject: entry.subject,
     access: entry.access === 'licensed' ? 'licensed' : 'public',
-    sections: {
-      smartbook: sectionFlag(entry, 'smartbook'),
-      formulario: sectionFlag(entry, 'formulario'),
-      esercizi: sectionFlag(entry, 'esercizi'),
-      esami: sectionFlag(entry, 'esami'),
-      ide: sectionFlag(entry, 'ide'),
-      grafici: sectionFlag(entry, 'grafici'),
-      risposte: sectionFlag(entry, 'risposte'),
-    },
+    sections: sectionsWithFallback(entry.sections),
     chapters: (entry.chapters ?? []).map((chapter) => ({
       ...chapter,
       printable: chapter.printable ?? true,

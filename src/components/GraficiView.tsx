@@ -4,7 +4,7 @@ import { Plot } from '../lib/plotlyComponent';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { GraficoConfig } from '../types/smartbook';
 import { evalExprAtX } from '../lib/safeMathExpr';
-import { sanitizePlotlyConfig } from '../lib/plotlySanitize';
+import { functionGraphConfig, sanitizePlotlyConfig, type FunctionGraph } from '../lib/plotlySanitize';
 import { useChartColors } from '../lib/useChartColors';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { SectionHeader } from './ds/SectionHeader';
@@ -14,21 +14,13 @@ interface GraficiViewProps {
   grafici: GraficoConfig[];
 }
 
-interface FunctionCfg {
-  functions: { fn: string; label?: string }[];
-  xDomain: [number, number];
-  yDomain?: [number, number];
-  xLabel?: string;
-  yLabel?: string;
-}
-
 type Layout = Record<string, unknown>;
 
 function asObject(value: unknown): Layout {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Layout) : {};
 }
 
-function buildPlotlyFromFunctions(cfg: FunctionCfg, colors: string[]) {
+function buildPlotlyFromFunctions(cfg: FunctionGraph, colors: string[]) {
   const [xMin, xMax] = cfg.xDomain;
   const steps = 200;
   const xs = Array.from({ length: steps }, (_, i) => xMin + (i / (steps - 1)) * (xMax - xMin));
@@ -92,10 +84,11 @@ export function GraficiView({ grafici }: GraficiViewProps) {
   const plot = useMemo(() => {
     if (!grafico) return null;
     if (grafico.type === 'plotly') {
-      const cfg = grafico.config as { data?: unknown; layout?: unknown };
+      const cfg = asObject(grafico.config);
       return sanitizePlotlyConfig(cfg.data, cfg.layout);
     }
-    const cfg = grafico.config as unknown as FunctionCfg;
+    const cfg = functionGraphConfig(grafico.config);
+    if (!cfg) return null;
     return {
       data: buildPlotlyFromFunctions(cfg, colors.series),
       layout: {
