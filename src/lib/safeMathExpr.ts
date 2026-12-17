@@ -162,9 +162,9 @@ function parseArithmetic(input: string, scope: Record<string, number>): number {
     if (member.k !== 'id') throw new Error('Identificatore non consentito: Math');
     if (member.v === 'PI') return Math.PI;
     if (member.v === 'E') return Math.E;
-    const fn = MATH_FNS[member.v];
-    if (!fn) throw new Error(`Identificatore non consentito: Math.${member.v}`);
-    return callFn(fn);
+    // Own keys only: `Math.toString` or `Math.constructor` would reach what every object inherits.
+    if (!Object.prototype.hasOwnProperty.call(MATH_FNS, member.v)) throw new Error(`Identificatore non consentito: Math.${member.v}`);
+    return callFn(MATH_FNS[member.v]);
   }
 
   function callFn(fn: (...args: number[]) => number): number {
@@ -185,7 +185,9 @@ function parseArithmetic(input: string, scope: Record<string, number>): number {
     const close = peek();
     if (close.k !== 'op' || close.v !== ')') throw new Error('Parentesi mancante');
     eat();
-    return fn(...args.map(defined));
+    const result: unknown = fn(...args.map(defined));
+    if (typeof result !== 'number') throw new Error('Valore non numerico');
+    return result;
   }
 
   const value = parseExpr();

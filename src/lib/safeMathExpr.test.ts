@@ -48,3 +48,10 @@ test('a point where the function is undefined stays a gap, even under a zero pow
   assert.ok(Number.isNaN(evalExprAtX('log(x)^0', -1)));
   assert.equal(evalExprAtX('sqrt(x)^ceil(x)', 4), 16);
 });
+
+test('Math. reaches only the graph functions, not what every object inherits', () => {
+  assert.ok(Number.isNaN(evalExprAtX('Math.toString(x)^0', 1)));
+  assert.ok(Number.isNaN(evalExprAtX('Math.constructor(x)', 1)));
+  assert.ok(Number.isNaN(evalExprAtX('Math.valueOf(x)', 1)));
+  assert.equal(evalExprAtX('Math.max(x, 2)', 1), 2);
+});
