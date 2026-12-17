@@ -22,7 +22,10 @@ export function useCloudChapter(
   chapterId: string | undefined,
   chapterMeta: ChapterMeta[] | undefined,
 ) {
-  const key = enabled && bookId && chapterId ? `${bookId}/${chapterId}` : null;
+  // A chapter the book doesn't list is never fetched, so it must not count as loading either:
+  // the page then shows "Capitolo non trovato".
+  const listed = Boolean(chapterId && chapterMeta?.some((c) => c.id === chapterId));
+  const key = enabled && bookId && chapterId && listed ? `${bookId}/${chapterId}` : null;
   const [result, setResult] = useState<CloudChapterResult | null>(null);
   const current = result && result.key === key ? result : null;
 

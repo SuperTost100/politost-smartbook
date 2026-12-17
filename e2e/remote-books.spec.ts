@@ -154,4 +154,36 @@ test.describe('Remote books', () => {
     await notice.getByRole('button', { name: 'Riprova' }).click();
     await expect(page.getByText('Questo capitolo arriva dal catalogo remoto')).toBeVisible();
   });
+
+  test('a slow book that arrives after another one failed keeps that one\'s error and Riprova', async ({ page }) => {
+    const other = { ...catalog().books[0], id: 'rotto', title: 'Libro rotto', package: 'books/rotto@1.0.0.ptsb' };
+    await page.route(`${BOOKS_URL}/catalog.json`, (route) => route.fulfill({ json: { ...catalog(), books: [catalog().books[0], other] } }));
+    let release!: () => void;
+    const slow = new Promise<void>((resolve) => { release = resolve; });
+    let served!: () => void;
+    const arrived = new Promise<void>((resolve) => { served = resolve; });
+    await page.route(`${BOOKS_URL}/books/remoto*`, async (route) => {
+      await slow;
+      await route.fulfill({ body: Buffer.from(PACKAGE), contentType: 'application/octet-stream' }).finally(served);
+    });
+    await page.route(`${BOOKS_URL}/books/rotto*`, (route) => route.abort('internetdisconnected'));
+
+    await page.goto('/');
+    const downloading = page.waitForRequest(`${BOOKS_URL}/books/remoto*`);
+    await page.getByRole('link', { name: 'Apri Libro remoto' }).click();
+    await downloading;
+    // Open the other book inside the app, while the first download is still running.
+    await page.evaluate(() => {
+      history.pushState(null, '', '/libro/rotto');
+      dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await expect(page.getByRole('heading', { level: 1, name: 'Non riesco ad aprire il libro' })).toBeVisible();
+
+    release();
+    await arrived;
+    // Time for the first book to be parsed and stored, which is when it used to clear the error.
+    await page.waitForTimeout(1000);
+    await expect(page.getByRole('heading', { level: 1, name: 'Non riesco ad aprire il libro' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Riprova' })).toBeVisible();
+  });
 });
