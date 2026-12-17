@@ -1,3 +1,5 @@
+import { readStored, removeStored, writeStored } from './webStorage';
+
 const PROBE_ORIGIN = 'https://reader.invalid';
 
 /**
@@ -22,14 +24,13 @@ export function withSafeNext(url: string, nextPath?: string | null): string {
 const OAUTH_NEXT_KEY = 'politost-oauth-next';
 
 export function rememberOAuthNext(nextPath: string | null | undefined): void {
-  if (typeof sessionStorage === 'undefined') return;
-  if (isSafeNextPath(nextPath)) sessionStorage.setItem(OAUTH_NEXT_KEY, nextPath);
-  else sessionStorage.removeItem(OAUTH_NEXT_KEY);
+  if (isSafeNextPath(nextPath)) writeStored(OAUTH_NEXT_KEY, nextPath, 'sessionStorage');
+  else removeStored(OAUTH_NEXT_KEY, 'sessionStorage');
 }
 
 export function consumeOAuthNext(fromQuery: string | null): string | null {
-  const stored = typeof sessionStorage === 'undefined' ? null : sessionStorage.getItem(OAUTH_NEXT_KEY);
-  if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(OAUTH_NEXT_KEY);
+  const stored = readStored(OAUTH_NEXT_KEY, 'sessionStorage');
+  removeStored(OAUTH_NEXT_KEY, 'sessionStorage');
   if (isSafeNextPath(fromQuery)) return fromQuery;
   return isSafeNextPath(stored) ? stored : null;
 }
