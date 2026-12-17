@@ -1,15 +1,14 @@
 import type { GraficoConfig, IdeSnippet, SectionKey, SmartbookConfig } from '../types/smartbook';
 
-const DISABLED_SECTION = { enabled: false, label: '' };
-
-const SECTION_FALLBACK: SmartbookConfig['sections'] = {
-  smartbook: { enabled: true, label: 'Capitoli' },
-  formulario: DISABLED_SECTION,
-  esercizi: DISABLED_SECTION,
-  esami: DISABLED_SECTION,
-  ide: DISABLED_SECTION,
-  grafici: DISABLED_SECTION,
-  risposte: DISABLED_SECTION,
+/** The names the builtin book uses, for a section a book turns on without naming it. */
+const SECTION_LABELS: Record<SectionKey, string> = {
+  smartbook: 'Capitoli',
+  formulario: 'Formulario',
+  esercizi: 'Esercizi',
+  esami: "Prove d'esame",
+  ide: 'Laboratorio',
+  grafici: 'Grafici & Calcoli',
+  risposte: 'Soluzioni',
 };
 
 export interface CatalogSectionFlag {
@@ -33,9 +32,9 @@ export interface CatalogConfigInput {
 
 function sectionFlag(sections: CatalogConfigInput['sections'], key: SectionKey): SmartbookConfig['sections'][SectionKey] {
   const flag = sections?.[key];
-  const fallback = SECTION_FALLBACK[key];
-  if (!flag || typeof flag.enabled !== 'boolean') return fallback;
-  return { enabled: flag.enabled, label: flag.label ?? fallback.label };
+  const enabled = flag && typeof flag.enabled === 'boolean' ? flag.enabled : key === 'smartbook';
+  const label = typeof flag?.label === 'string' && flag.label.trim() ? flag.label : SECTION_LABELS[key];
+  return { enabled, label };
 }
 
 /**

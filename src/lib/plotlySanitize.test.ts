@@ -87,7 +87,18 @@ test('a function graph without a valid xDomain or functions is not drawn', () =>
 });
 
 test('a function graph keeps valid fields and drops a bad yDomain or label', () => {
-  assert.deepEqual(functionGraphConfig({ functions: [{ fn: 'x', label: 'retta' }], xDomain: [-1, 1], yDomain: [2, 1], xLabel: 5, yLabel: 'y' }), {
+  assert.deepEqual(functionGraphConfig({ functions: [{ fn: 'x', label: 'retta' }], xDomain: [-1, 1], yDomain: [2, 2], xLabel: 5, yLabel: 'y' }), {
     functions: [{ fn: 'x', label: 'retta' }], xDomain: [-1, 1], yDomain: undefined, xLabel: undefined, yLabel: 'y',
   });
+});
+
+test('a range from high to low reverses the axis, as Plotly draws it', () => {
+  const cfg = functionGraphConfig({ functions: [{ fn: 'x' }], xDomain: [1, 0], yDomain: [2, -2] });
+  assert.deepEqual(cfg?.xDomain, [1, 0]);
+  assert.deepEqual(cfg?.yDomain, [2, -2]);
+});
+
+test('a blank function hides only its own line', () => {
+  assert.deepEqual(functionGraphConfig({ functions: [{ fn: 'x' }, { fn: '' }, { fn: 3 }], xDomain: [0, 1] })?.functions, [{ fn: 'x', label: undefined }]);
+  assert.equal(functionGraphConfig({ functions: [{ fn: ' ' }], xDomain: [0, 1] }), null);
 });
