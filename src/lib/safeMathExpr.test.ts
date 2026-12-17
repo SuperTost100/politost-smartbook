@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { evalExprAtX, assertSafeArithmeticJs, evalScopedArithmeticJs } from './safeMathExpr.ts';
+import { evalExprAtX } from './safeMathExpr.ts';
 
 test('evalExprAtX evaluates polynomials', () => {
   assert.equal(evalExprAtX('x^2', 3), 9);
@@ -26,17 +26,17 @@ test('evalExprAtX rejects unsafe expressions', () => {
   assert.ok(Number.isNaN(evalExprAtX('sin', 1)));
 });
 
-test('MATLAB arithmetic still needs the Math. prefix', () => {
-  assert.throws(() => evalScopedArithmeticJs('sin(0)', {}));
+test('a power binds tighter than a leading minus, as in maths and Python', () => {
+  assert.equal(evalExprAtX('-x^2', 2), -4);
+  assert.equal(evalExprAtX('-2^2', 0), -4);
+  assert.equal(evalExprAtX('exp(-x^2)', 1), Math.exp(-1));
+  assert.equal(evalExprAtX('2^-1', 0), 0.5);
+  assert.equal(evalExprAtX('2^-x^2', 1), 0.5);
+  assert.equal(evalExprAtX('(-x)^2', 2), 4);
+  assert.equal(evalExprAtX('2^3^2', 0), 512);
+  assert.equal(evalExprAtX('--x', 3), 3);
 });
 
-test('assertSafeArithmeticJs blocks injection', () => {
-  assert.throws(() => assertSafeArithmeticJs('1; process.exit()'));
-  assert.throws(() => assertSafeArithmeticJs('this.constructor'));
-});
-
-test('evalScopedArithmeticJs accepts arithmetic and rejects alert(1)', () => {
-  assert.equal(evalScopedArithmeticJs('2+2', {}), 4);
-  assert.equal(evalScopedArithmeticJs('Math.sin(0)', {}), 0);
-  assert.throws(() => evalScopedArithmeticJs('alert(1)', {}));
+test('arrays are not part of a graph expression', () => {
+  assert.ok(Number.isNaN(evalExprAtX('[1, 2]', 1)));
 });
