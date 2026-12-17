@@ -99,7 +99,9 @@ function getRunner(): Promise<Runner> {
       // shares the page's origin. The lab stores nothing, so a snippet from an imported book gets
       // no way to delete the books and catalog copies kept in IndexedDB or the offline cache.
       // The getters live on WorkerGlobalScope.prototype, which code can still reach, so they go there.
-      for (const name of ['indexedDB', 'caches']) {
+      // A worker started from a blob: URL would have its own copies, so the constructors go too:
+      // Pyodide and the lab start no workers of their own from here.
+      for (const name of ['indexedDB', 'caches', 'Worker', 'SharedWorker']) {
         for (let o: object | null = self; o; o = Object.getPrototypeOf(o)) {
           if (Object.prototype.hasOwnProperty.call(o, name)) Object.defineProperty(o, name, { value: undefined });
         }
