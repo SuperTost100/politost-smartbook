@@ -65,7 +65,8 @@ The default build needs no backend, account or database. `npm run build` writes 
 Everything the reader keeps lives in your browser, under the site's origin:
 
 - **Imported books.** Uploaded `.ptsb` files and the copies of catalog books you opened are in the IndexedDB database `politost-smartbook`.
-- **Preferences.** The theme, the last chapter and paragraph read in each book, and the 14-day snooze of the phone install banner are in localStorage (`politost-theme`, `politost-last-read`, `pwa-install-snooze-until`).
+- **Preferences.** The theme, the last chapter and paragraph read in each book, the 14-day snooze of the phone install banner, and the print page's formula mode with the measured layout speed of the device are in localStorage (`politost-theme`, `politost-last-read`, `pwa-install-snooze-until`, `politost-print-formulas`).
+- **This tab only.** The paragraph at the top of the screen for each history entry, so Back and reload return to the same place, and the print options last chosen in each book are in sessionStorage (`politost-scroll-anchors`, `ptsb-print-options`). They go when the tab closes. The platform build also keeps the page to return to after "Accedi con Google" there (`politost-oauth-next`) until it has been read.
 - **App shell.** Production builds cache the app's own files in the Cache Storage entry `smartbook-static-v4`.
 
 There is no export. To back up an imported book, keep its `.ptsb` file and import it again when you need it. "Rimuovi da questo dispositivo" on an imported book's card deletes the book and its reading position. To clear everything, including catalog copies, delete the site's data in your browser settings.
