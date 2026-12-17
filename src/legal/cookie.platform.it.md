@@ -24,9 +24,9 @@ Non sono cookie e non tracciano la navigazione fra siti.
 
 **`politost-last-read`.** Chiave in localStorage. Per ogni libro aperto su quel browser salva l'ultimo capitolo letto, con numero e titolo, e, se avevi superato il primo paragrafo, anche il paragrafo a cui eri arrivato, sempre con numero e titolo. Salva inoltre quanto del capitolo hai letto e quando, così la home può proporti «Riprendi» partendo dal libro letto per ultimo. Resta sul browser e non arriva al server. «Rimuovi da questo dispositivo» cancella la posizione di quel libro. «Esci» cancella le posizioni di tutti i libri, così chi usa il browser dopo di te non vede dove eri arrivato.
 
-**`politost-scroll-anchors`.** Chiave in sessionStorage. Per ogni pagina della cronologia della scheda salva il paragrafo che avevi in cima allo schermo, così tornando indietro, andando avanti o ricaricando ritrovi lo stesso punto del capitolo. Tiene al massimo le ultime 100 pagine e sparisce quando chiudi la scheda.
+**`politost-scroll-anchors`.** Chiave in sessionStorage. Per ogni pagina della cronologia della scheda salva il paragrafo che avevi in cima allo schermo, così tornando indietro, andando avanti o ricaricando ritrovi lo stesso punto del capitolo. Tiene al massimo le ultime 100 pagine e dura quanto la sessione della scheda: di solito sparisce quando la chiudi, ma il browser può ripristinarla se riapri la scheda chiusa.
 
-**`ptsb-print-options`.** Chiave in sessionStorage. Per ogni libro salva le opzioni che hai scelto nell'anteprima di stampa, per esempio i capitoli e le soluzioni, così riaprendo l'anteprima le ritrovi. Sparisce quando chiudi la scheda.
+**`ptsb-print-options`.** Chiave in sessionStorage. Per ogni libro salva le opzioni che hai scelto nell'anteprima di stampa, per esempio i capitoli e le soluzioni, così riaprendo l'anteprima le ritrovi. Come la chiave precedente, dura quanto la sessione della scheda.
 
 **`politost-oauth-next`.** Chiave in sessionStorage. Quando usi «Accedi con Google» salva la pagina del reader da cui sei partito, per riportarti lì al ritorno. La cancelliamo appena la leggiamo.
 

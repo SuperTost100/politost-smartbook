@@ -16,9 +16,9 @@ Nessuna di queste chiavi arriva al server o traccia la navigazione fra siti.
 
 **`politost-print-formulas`.** Chiave in localStorage, usata dalla pagina di stampa. La prima volta che apri l'anteprima, se serve, misuriamo quanti millisecondi impiega il dispositivo a impaginare alcune formule e salviamo quel numero con la versione del metodo di misura, così sappiamo se stampare le formule nel modo «Migliore» o in quello «Veloce». Se scegli tu uno dei due modi, salviamo anche la tua scelta, che vale per tutti i libri su quel browser. Resta sul browser e non arriva al server.
 
-**`politost-scroll-anchors`.** Chiave in sessionStorage. Per ogni pagina della cronologia della scheda salva il paragrafo che avevi in cima allo schermo, così tornando indietro, andando avanti o ricaricando ritrovi lo stesso punto del capitolo. Tiene al massimo le ultime 100 pagine e sparisce quando chiudi la scheda.
+**`politost-scroll-anchors`.** Chiave in sessionStorage. Per ogni pagina della cronologia della scheda salva il paragrafo che avevi in cima allo schermo, così tornando indietro, andando avanti o ricaricando ritrovi lo stesso punto del capitolo. Tiene al massimo le ultime 100 pagine e dura quanto la sessione della scheda: di solito sparisce quando la chiudi, ma il browser può ripristinarla se riapri la scheda chiusa.
 
-**`ptsb-print-options`.** Chiave in sessionStorage. Per ogni libro salva le opzioni che hai scelto nell'anteprima di stampa, per esempio i capitoli e le soluzioni, così riaprendo l'anteprima le ritrovi. Sparisce quando chiudi la scheda.
+**`ptsb-print-options`.** Chiave in sessionStorage. Per ogni libro salva le opzioni che hai scelto nell'anteprima di stampa, per esempio i capitoli e le soluzioni, così riaprendo l'anteprima le ritrovi. Come la chiave precedente, dura quanto la sessione della scheda.
 
 **IndexedDB `politost-smartbook`.** Contiene due cose. I file `.ptsb` che importi, che restano finché usi «Rimuovi da questo dispositivo». Le copie dei libri del catalogo che hai aperto, una per libro, così si riaprono senza rete. Quando esce una versione nuova di un libro, la copia vecchia viene sostituita.
 
