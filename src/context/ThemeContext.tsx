@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { readStored, writeStored } from '../lib/webStorage';
 
 type Theme = 'light' | 'dark';
 
@@ -10,7 +11,7 @@ const STORAGE_KEY = 'politost-theme';
 
 /** The theme the reader picked with the toggle; without one, the system theme. */
 function initialTheme(): Theme {
-  const saved = localStorage.getItem(STORAGE_KEY);
+  const saved = readStored(STORAGE_KEY);
   return saved === 'dark' || saved === 'light' ? saved : systemTheme();
 }
 
@@ -21,6 +22,8 @@ const ThemeContext = createContext<{
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState<Theme>(initialTheme);
+  // Where storage is blocked the choice can't be saved, so the visit remembers it here.
+  const chosen = useRef(false);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -30,7 +33,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const onChange = () => {
-      if (!localStorage.getItem(STORAGE_KEY)) setTheme(mq.matches ? 'dark' : 'light');
+      if (!chosen.current && !readStored(STORAGE_KEY)) setTheme(mq.matches ? 'dark' : 'light');
     };
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
@@ -39,7 +42,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   // A preference the reader asked for: storing it needs no consent (no banner).
   const toggleTheme = () => {
     const next = theme === 'light' ? 'dark' : 'light';
-    localStorage.setItem(STORAGE_KEY, next);
+    chosen.current = true;
+    writeStored(STORAGE_KEY, next);
     setTheme(next);
   };
 
