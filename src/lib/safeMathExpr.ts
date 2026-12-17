@@ -1,6 +1,4 @@
-/** Evaluate simple math expressions without `new Function` or `eval`. */
-
-type Value = number | number[];
+/** Evaluate the function expressions of graphs without `new Function` or `eval`. */
 
 const MATH_FNS: Record<string, (...args: number[]) => number> = {
   sin: Math.sin,
@@ -48,7 +46,7 @@ function tokenize(input: string): Tok[] {
       i += 2;
       continue;
     }
-    if ('+-*/()[],.'.includes(c)) {
+    if ('+-*/(),.'.includes(c)) {
       out.push({ k: 'op', v: c });
       i += 1;
       continue;
@@ -73,58 +71,69 @@ function tokenize(input: string): Tok[] {
   return out;
 }
 
-/** With `bareFunctions`, `sin(x)` works as well as `Math.sin(x)` (graph expressions). */
-function parseArithmetic(input: string, scope: Record<string, Value>, bareFunctions = false): Value {
+/**
+ * Stops at a value that is not a number, such as `sqrt(-1)`. JavaScript turns `NaN ** 0` and
+ * `Math.pow(NaN, 0)` into 1, which would draw a point where the function has none.
+ */
+function defined(value: number): number {
+  if (Number.isNaN(value)) throw new Error('Valore non definito');
+  return value;
+}
+
+/** `sin(x)` works as well as `Math.sin(x)`. */
+function parseArithmetic(input: string, scope: Record<string, number>): number {
   const tokens = tokenize(input);
   let i = 0;
   const peek = () => tokens[i];
   const eat = () => tokens[i++];
 
-  function parseExpr(): Value {
+  function parseExpr(): number {
     let left = parseTerm();
     for (;;) {
       const tok = peek();
       if (tok.k !== 'op' || (tok.v !== '+' && tok.v !== '-')) break;
       eat();
-      const right = asNumber(parseTerm());
-      left = tok.v === '+' ? asNumber(left) + right : asNumber(left) - right;
+      const right = parseTerm();
+      left = tok.v === '+' ? left + right : left - right;
     }
     return left;
   }
 
-  function parseTerm(): Value {
-    let left = parsePower();
+  function parseTerm(): number {
+    let left = parseUnary();
     for (;;) {
       const tok = peek();
       if (tok.k !== 'op' || (tok.v !== '*' && tok.v !== '/')) break;
       eat();
-      const right = asNumber(parsePower());
-      left = tok.v === '*' ? asNumber(left) * right : asNumber(left) / right;
+      const right = parseUnary();
+      left = tok.v === '*' ? left * right : left / right;
     }
     return left;
   }
 
-  function parsePower(): Value {
-    const base = parseUnary();
+  /** A sign applies to the whole power: `-x^2` is `-(x^2)`, as in maths and Python. */
+  function parseUnary(): number {
+    const tok = peek();
+    if (tok.k === 'op' && (tok.v === '-' || tok.v === '+')) {
+      eat();
+      const value = parseUnary();
+      return tok.v === '-' ? -value : value;
+    }
+    return parsePower();
+  }
+
+  /** Right-associative, and the exponent may carry a sign: `2^-x`, `2^3^2` is `2^9`. */
+  function parsePower(): number {
+    const base = parsePrimary();
     const tok = peek();
     if (tok.k === 'op' && tok.v === '**') {
       eat();
-      return asNumber(base) ** asNumber(parsePower());
+      return defined(base) ** defined(parseUnary());
     }
     return base;
   }
 
-  function parseUnary(): Value {
-    const tok = peek();
-    if (tok.k === 'op' && (tok.v === '-' || tok.v === '+')) {
-      eat();
-      const value = asNumber(parseUnary());
-      return tok.v === '-' ? -value : value;
-    }
-    return parsePrimary();
-  }
-
-  function parsePrimary(): Value {
+  function parsePrimary(): number {
     const tok = eat();
     if (tok.k === 'num') return tok.v;
     if (tok.k === 'op' && tok.v === '(') {
@@ -134,35 +143,14 @@ function parseArithmetic(input: string, scope: Record<string, Value>, bareFuncti
       eat();
       return value;
     }
-    if (tok.k === 'op' && tok.v === '[') return parseArray();
     if (tok.k === 'id') return parseIdent(tok.v);
     throw new Error('Espressione non valida');
   }
 
-  function parseArray(): number[] {
-    const values: number[] = [];
-    const close = peek();
-    if (close.k === 'op' && close.v === ']') {
-      eat();
-      return values;
-    }
-    values.push(asNumber(parseExpr()));
-    for (;;) {
-      const comma = peek();
-      if (comma.k !== 'op' || comma.v !== ',') break;
-      eat();
-      values.push(asNumber(parseExpr()));
-    }
-    const end = peek();
-    if (end.k !== 'op' || end.v !== ']') throw new Error('Array non valido');
-    eat();
-    return values;
-  }
-
-  function parseIdent(name: string): Value {
+  function parseIdent(name: string): number {
     if (name === 'Math') return parseMath();
     if (Object.prototype.hasOwnProperty.call(scope, name)) return scope[name];
-    if (bareFunctions && Object.prototype.hasOwnProperty.call(MATH_FNS, name)) return callFn(MATH_FNS[name]);
+    if (Object.prototype.hasOwnProperty.call(MATH_FNS, name)) return callFn(MATH_FNS[name]);
     throw new Error(`Identificatore non consentito: ${name}`);
   }
 
@@ -186,27 +174,22 @@ function parseArithmetic(input: string, scope: Record<string, Value>, bareFuncti
     const args: number[] = [];
     const maybeClose = peek();
     if (!(maybeClose.k === 'op' && maybeClose.v === ')')) {
-      args.push(asNumber(parseExpr()));
+      args.push(parseExpr());
       for (;;) {
         const comma = peek();
         if (comma.k !== 'op' || comma.v !== ',') break;
         eat();
-        args.push(asNumber(parseExpr()));
+        args.push(parseExpr());
       }
     }
     const close = peek();
     if (close.k !== 'op' || close.v !== ')') throw new Error('Parentesi mancante');
     eat();
-    return fn(...args);
+    return fn(...args.map(defined));
   }
 
   const value = parseExpr();
   if (peek().k !== 'eof') throw new Error('Espressione non valida');
-  return value;
-}
-
-function asNumber(value: Value): number {
-  if (typeof value !== 'number' || Number.isNaN(value)) throw new Error('Valore non numerico');
   return value;
 }
 
@@ -218,30 +201,9 @@ export function evalExprAtX(expr: string, x: number): number {
   const trimmed = expr.trim();
   if (!trimmed) return NaN;
   try {
-    const result = parseArithmetic(trimmed.replace(/\^/g, '**'), { x, pi: Math.PI, PI: Math.PI, e: Math.E }, true);
-    return typeof result === 'number' && Number.isFinite(result) ? result : NaN;
+    const result = parseArithmetic(trimmed.replace(/\^/g, '**'), { x, pi: Math.PI, PI: Math.PI, e: Math.E });
+    return Number.isFinite(result) ? result : NaN;
   } catch {
     return NaN;
   }
-}
-
-const FORBIDDEN_JS = /[;{}[\]`$\\@#&|=<>!?:'"]/;
-const FORBIDDEN_WORDS =
-  /\b(function|return|new|this|window|global|import|eval|constructor|prototype|process)\b/i;
-
-/** Guard transpiled MATLAB-like JS before scoped evaluation. */
-export function assertSafeArithmeticJs(js: string): void {
-  if (js.length > 500) throw new Error('Espressione troppo lunga');
-  if (FORBIDDEN_JS.test(js)) throw new Error('Caratteri non consentiti');
-  if (FORBIDDEN_WORDS.test(js)) throw new Error('Espressione non consentita');
-}
-
-export function evalScopedArithmeticJs(
-  js: string,
-  scope: Record<string, number | number[]>,
-): number | number[] {
-  assertSafeArithmeticJs(js);
-  const names: Record<string, Value> = { ...scope };
-  if (!Object.prototype.hasOwnProperty.call(names, 'Infinity')) names.Infinity = Infinity;
-  return parseArithmetic(js, names);
 }
