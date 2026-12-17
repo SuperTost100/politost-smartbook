@@ -1,7 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { shellAssets, stampServiceWorker, type BuiltFile } from './serviceWorkerStamp.ts';
+import { buildId as buildIdWith, shellAssets, stampServiceWorker, type BuiltFile } from './serviceWorkerStamp.ts';
+
+const buildId = (names: string[], files: Record<string, string>) => buildIdWith(names, files, createHash('sha256'));
 
 const chunk = (fileName: string, extra: Partial<BuiltFile> = {}): BuiltFile => ({ type: 'chunk', fileName, imports: [], ...extra });
 
@@ -26,4 +29,14 @@ test('the real sw.js is stamped with the build id and its assets', () => {
   assert.match(stamped, /const BUILD_ASSETS = \["assets\/index-Ab12\.js"\];/);
   assert.notEqual(stampServiceWorker(source, 'b2', []), stamped, 'another build gives another worker');
   assert.throws(() => stampServiceWorker('const CACHE = 1;', 'b1', []), /BUILD/);
+});
+
+test('the build id changes when a file that keeps its name changes, such as the manifest', () => {
+  const names = ['assets/index-Ab12.js', 'index.html'];
+  const files = { 'index.html': '<html>', 'manifest.webmanifest': '{"name":"A"}', 'sw.js': 'sw' };
+  const id = buildId(names, files);
+  assert.equal(buildId([...names].reverse(), { ...files }), id, 'the order of the names does not matter');
+  assert.notEqual(buildId(names, { ...files, 'manifest.webmanifest': '{"name":"B"}' }), id);
+  assert.notEqual(buildId(names, { ...files, 'index.html': '<html lang="it">' }), id);
+  assert.notEqual(buildId(['assets/index-Cd34.js', 'index.html'], files), id);
 });

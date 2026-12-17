@@ -1,6 +1,6 @@
 // Offline cache for the reader. The build replaces the next two lines (src/lib/serviceWorkerStamp.ts),
 // so each deploy ships a different sw.js: the browser installs it, it caches that build's
-// index.html and entry files, and on activation it deletes the caches of earlier builds.
+// index.html and entry files, and on activation it deletes the caches of earlier builds but the last.
 const BUILD = 'dev';
 const BUILD_ASSETS = [];
 
@@ -30,11 +30,16 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
-  // Only this app's caches: other pages on the same origin may keep their own.
+  // Only this app's caches: other pages on the same origin may keep their own. The previous
+  // build's cache stays until the next deploy, because a tab opened before this one may still
+  // run that build and load its lazy files from there (see the fetch handler).
+  // shortcut: a tab left open across two deploys loses its build's cache, keep more if that matters.
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((key) => key.startsWith(PREFIX) && key !== CACHE).map((key) => caches.delete(key))),
-    ),
+    caches.keys().then((keys) => {
+      // keys() lists caches in the order they were created, so the last one is the newest.
+      const older = keys.filter((key) => key.startsWith(PREFIX) && key !== CACHE);
+      return Promise.all(older.slice(0, -1).map((key) => caches.delete(key)));
+    }),
   );
   self.clients.claim();
 });
@@ -90,7 +95,10 @@ self.addEventListener('fetch', (event) => {
 
   event.respondWith(
     caches.open(CACHE).then(async (cache) => {
-      const cached = await cache.match(request, MATCH);
+      // Files under assets/ carry their content hash in the name, so a copy in the previous
+      // build's cache is the same file. Other files, such as index.html, come only from this build.
+      const cached = (await cache.match(request, MATCH))
+        ?? (url.pathname.startsWith(`${BASE}assets/`) ? await caches.match(request, MATCH) : undefined);
       if (cached) return cached;
       const response = await fetch(request);
       if (response.ok) void cache.put(request, response.clone());

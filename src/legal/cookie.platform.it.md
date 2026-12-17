@@ -24,7 +24,7 @@ Non sono cookie e non tracciano la navigazione fra siti.
 
 **IndexedDB `politost-smartbook`.** Contiene i file `.ptsb` che importi. Restano su quel browser. «Rimuovi da questo dispositivo» cancella un libro. Uscendo dall'account cancelliamo le copie collegate al tuo utente.
 
-**Cache `smartbook-…`.** Nelle build di produzione un service worker tiene in cache la shell dell'app, icone, manifest e i file del reader che hai già aperto, per riaprire il reader se la rete manca. Il nome finisce con il codice della versione del reader, e quando esce una versione nuova la cache della precedente viene cancellata. Non mette in cache le chiamate a `/api`, `/auth` o `/users`, e non è un profilo di lettura.
+**Cache `smartbook-…`.** Nelle build di produzione un service worker tiene in cache la shell dell'app, icone, manifest e i file del reader che hai già aperto, per riaprire il reader se la rete manca. Il nome finisce con il codice della versione del reader, e restano solo le cache delle ultime due versioni: quando ne esce una nuova, quelle più vecchie vengono cancellate. Non mette in cache le chiamate a `/api`, `/auth` o `/users`, e non è un profilo di lettura.
 
 ## Analitici
 

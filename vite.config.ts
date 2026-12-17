@@ -1,10 +1,10 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { shellAssets, stampServiceWorker, type BuiltFile } from './src/lib/serviceWorkerStamp';
+import { buildId, shellAssets, stampServiceWorker, type BuiltFile } from './src/lib/serviceWorkerStamp';
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -23,8 +23,13 @@ function stampServiceWorkerPlugin(): Plugin {
       const outDir = options.dir ?? path.join(rootDir, 'dist');
       const swPath = path.join(outDir, 'sw.js');
       const source = readFileSync(swPath, 'utf8');
-      // Every built file name carries its content hash, so any change to the app gives a new id.
-      const build = createHash('sha256').update(Object.keys(bundle).sort().join('\n')).update(source).digest('hex').slice(0, 12);
+      // The files at the top of the output keep their names: index.html and what public/ copies there.
+      const unhashed = Object.fromEntries(
+        readdirSync(outDir, { withFileTypes: true })
+          .filter((entry) => entry.isFile())
+          .map((entry) => [entry.name, entry.name === 'sw.js' ? source : readFileSync(path.join(outDir, entry.name))]),
+      );
+      const build = buildId(Object.keys(bundle), unhashed, createHash('sha256'));
       // The book pages, and the builtin example book whose chapters are chunks of their own.
       const isShellRoot = (id: string) => id.endsWith('/src/pages/SmartbookPage.tsx') || id.includes('/src/content/');
       const assets = shellAssets(bundle as unknown as Record<string, BuiltFile>, isShellRoot);
