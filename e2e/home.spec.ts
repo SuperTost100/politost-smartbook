@@ -17,6 +17,23 @@ test.describe('Home', () => {
     }
   });
 
+  test('opens a book where the browser blocks site data', async ({ page }) => {
+    // What "block site data" does in Chrome and Firefox: touching the storage objects throws.
+    await page.addInitScript(() => {
+      const blocked = () => { throw new DOMException('The operation is insecure.', 'SecurityError'); };
+      for (const name of ['localStorage', 'sessionStorage', 'indexedDB']) {
+        Object.defineProperty(window, name, { get: blocked, configurable: true });
+      }
+    });
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'I tuoi libri', exact: true })).toBeVisible();
+    await page.getByRole('link', { name: /Guida di esempio/ }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Benvenuto' })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
   test('shows ptsb upload area', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByText('Hai un libro digitale?')).toBeVisible();

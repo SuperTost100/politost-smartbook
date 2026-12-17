@@ -7,6 +7,7 @@ import { parseChapterMarkdown, parseExercises } from '../../packages/content-cor
 import { cachedByBundle } from './bundleCache';
 import { listUploaded } from './ptsbStore';
 import { booksBaseUrl, fetchRemoteBook, fetchRemoteCatalog, type RemoteCatalogEntry } from './remoteCatalog';
+import { sectionsWithFallback } from './catalogConfig';
 
 export interface SmartbookData {
   config: SmartbookConfig;
@@ -231,7 +232,8 @@ function storedToBundle(
   const assetUrls = buildAssetUrlMap(stored.assets ?? {});
   urlMaps.set(stored.config.id, assetUrls);
   return {
-    config: stored.config,
+    // Filled in on every load, so books already stored in IndexedDB get it too.
+    config: { ...stored.config, sections: sectionsWithFallback(stored.config.sections) },
     folder: `${kind}:${stored.config.id}`,
     chapterFiles: stored.chapterFiles,
     eserciziRaw: stored.eserciziRaw,

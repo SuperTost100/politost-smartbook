@@ -278,3 +278,27 @@ test('builtin books are trusted, imported ones are not', async () => {
     await server.close();
   }
 });
+
+test('an imported book without sections opens with only the chapters, and keeps the sections it has', async () => {
+  // The validator only warns about a smartbook.json without `sections`, so such a book is imported.
+  const server = await createServer({ server: { middlewareMode: true }, optimizeDeps: { noDiscovery: true, include: [] } });
+  try {
+    const loader = await server.ssrLoadModule('/src/lib/loader.ts');
+    loader.registerUploadedBook(book('bare'));
+    const sections = loader.loadSmartbook('bare').config.sections;
+    assert.equal(sections.smartbook.enabled, true);
+    assert.equal(sections.formulario.enabled, false);
+    assert.equal(sections.grafici.enabled, false);
+
+    const partial = book('partial');
+    (partial.config as { sections?: unknown }).sections = { formulario: { enabled: true, label: 'Formule' } };
+    loader.registerUploadedBook(partial);
+    const kept = loader.loadSmartbook('partial').config.sections;
+    assert.deepEqual(kept.formulario, { enabled: true, label: 'Formule' });
+    assert.equal(kept.esercizi.enabled, false);
+    loader.unregisterUploadedBook('bare');
+    loader.unregisterUploadedBook('partial');
+  } finally {
+    await server.close();
+  }
+});

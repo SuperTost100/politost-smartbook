@@ -46,9 +46,10 @@ export function Home() {
   useEffect(() => {
     if (authLoading) return;
     let cancelled = false;
-    void initUploadedBooks(user?.id ?? null).then(() => {
+    // Rejects where the browser blocks site data: Home then lists only the other books.
+    initUploadedBooks(user?.id ?? null).then(() => {
       if (!cancelled) refreshCatalog();
-    });
+    }, console.error);
     return () => {
       cancelled = true;
     };

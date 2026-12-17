@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Share } from 'lucide-react';
 import { MOBILE_LAYOUT_QUERY, useMediaQuery } from '../hooks/useMediaQuery';
+import { readStored, writeStored } from '../lib/webStorage';
 
 const SNOOZE_KEY = 'pwa-install-snooze-until';
 const SNOOZE_DAYS = 14;
@@ -22,12 +23,12 @@ function isIos(): boolean {
 }
 
 function isSnoozed(): boolean {
-  const until = localStorage.getItem(SNOOZE_KEY);
+  const until = readStored(SNOOZE_KEY);
   return until ? Date.now() < Number(until) : false;
 }
 
 function snooze(days = SNOOZE_DAYS) {
-  localStorage.setItem(SNOOZE_KEY, String(Date.now() + days * 86_400_000));
+  writeStored(SNOOZE_KEY, String(Date.now() + days * 86_400_000));
 }
 
 export function InstallBanner({ visible = true }: { visible?: boolean }) {
