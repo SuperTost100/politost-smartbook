@@ -89,3 +89,43 @@ export function sanitizePlotlyConfig(
   }
   return { data: traces, layout: cleanedLayout };
 }
+
+export interface FunctionGraph {
+  functions: { fn: string; label?: string }[];
+  xDomain: [number, number];
+  yDomain?: [number, number];
+  xLabel?: string;
+  yLabel?: string;
+}
+
+/**
+ * Two different finite numbers. The validator only warns when the first is the larger, and
+ * Plotly then draws the axis reversed, so that order stays as the author wrote it.
+ */
+function asRange(value: unknown): [number, number] | undefined {
+  if (!Array.isArray(value) || value.length !== 2) return undefined;
+  const [from, to] = value;
+  return typeof from === 'number' && typeof to === 'number' && Number.isFinite(from) && Number.isFinite(to) && from !== to
+    ? [from, to]
+    : undefined;
+}
+
+/**
+ * A `function` graph's config, or null when it can't be drawn. The validator only warns about a
+ * missing function or `xDomain`, so imported books can still contain such a graph.
+ */
+export function functionGraphConfig(config: unknown): FunctionGraph | null {
+  if (!isPlainObject(config)) return null;
+  const xDomain = asRange(config.xDomain);
+  const fns = config.functions;
+  if (!xDomain || !Array.isArray(fns)) return null;
+  const functions: FunctionGraph['functions'] = [];
+  // A blank or malformed entry draws no line, as before, and the others still do.
+  for (const f of fns) {
+    if (!isPlainObject(f) || typeof f.fn !== 'string' || !f.fn.trim()) continue;
+    functions.push({ fn: f.fn, label: typeof f.label === 'string' ? f.label : undefined });
+  }
+  if (functions.length === 0) return null;
+  const label = (value: unknown) => (typeof value === 'string' ? value : undefined);
+  return { functions, xDomain, yDomain: asRange(config.yDomain), xLabel: label(config.xLabel), yLabel: label(config.yLabel) };
+}

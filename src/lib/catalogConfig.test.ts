@@ -32,6 +32,14 @@ test('catalog section flags are copied instead of forced off', () => {
   assert.equal(sections.risposte.enabled, true);
 });
 
+test('an enabled section without a label gets its usual name', () => {
+  const sections = catalogEntryToConfig({ ...stub, sections: { formulario: { enabled: true }, esami: { enabled: true, label: ' ' } } }).sections;
+  assert.deepEqual(sections.formulario, { enabled: true, label: 'Formulario' });
+  assert.deepEqual(sections.esami, { enabled: true, label: "Prove d'esame" });
+  assert.equal(sections.smartbook.label, 'Capitoli');
+  assert.equal(sections.esercizi.enabled, false);
+});
+
 test('enabled sections load payloads and a flag alone stays empty', () => {
   const withPayload = catalogPayloads(stub);
   assert.match(withPayload.eserciziRaw, /esercizio/);
