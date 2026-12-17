@@ -71,6 +71,15 @@ function tokenize(input: string): Tok[] {
   return out;
 }
 
+/**
+ * Stops at a value that is not a number, such as `sqrt(-1)`. JavaScript turns `NaN ** 0` and
+ * `Math.pow(NaN, 0)` into 1, which would draw a point where the function has none.
+ */
+function defined(value: number): number {
+  if (Number.isNaN(value)) throw new Error('Valore non definito');
+  return value;
+}
+
 /** `sin(x)` works as well as `Math.sin(x)`. */
 function parseArithmetic(input: string, scope: Record<string, number>): number {
   const tokens = tokenize(input);
@@ -119,7 +128,7 @@ function parseArithmetic(input: string, scope: Record<string, number>): number {
     const tok = peek();
     if (tok.k === 'op' && tok.v === '**') {
       eat();
-      return base ** parseUnary();
+      return defined(base) ** defined(parseUnary());
     }
     return base;
   }
@@ -176,7 +185,7 @@ function parseArithmetic(input: string, scope: Record<string, number>): number {
     const close = peek();
     if (close.k !== 'op' || close.v !== ')') throw new Error('Parentesi mancante');
     eat();
-    return fn(...args);
+    return fn(...args.map(defined));
   }
 
   const value = parseExpr();

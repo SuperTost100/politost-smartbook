@@ -40,3 +40,11 @@ test('a power binds tighter than a leading minus, as in maths and Python', () =>
 test('arrays are not part of a graph expression', () => {
   assert.ok(Number.isNaN(evalExprAtX('[1, 2]', 1)));
 });
+
+test('a point where the function is undefined stays a gap, even under a zero power', () => {
+  // NaN ** 0 and Math.pow(NaN, 0) are 1 in JavaScript.
+  assert.ok(Number.isNaN(evalExprAtX('sqrt(x)^ceil(x)', -0.5)));
+  assert.ok(Number.isNaN(evalExprAtX('pow(sqrt(x), 0)', -1)));
+  assert.ok(Number.isNaN(evalExprAtX('log(x)^0', -1)));
+  assert.equal(evalExprAtX('sqrt(x)^ceil(x)', 4), 16);
+});
