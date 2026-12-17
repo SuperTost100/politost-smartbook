@@ -60,6 +60,34 @@ test.describe('Lab', () => {
     await expect(page.locator('.sb-code-out pre')).toContainText('r = 1 m', { timeout: 6_000 });
   });
 
+  test('code in the lab cannot reach the books stored on this browser', async ({ page }) => {
+    // An imported book's ide.json could carry these snippets; the student only has to click Esegui.
+    // Closed again, because an open connection would hold off a deletion.
+    await page.evaluate(() => new Promise((resolve) => {
+      const request = indexedDB.open('probe');
+      request.onsuccess = () => resolve(request.result.close());
+    }));
+    // A worker started from a blob: URL would get its own, unmasked globals.
+    const viaWorker = await run(page, [
+      'import js',
+      'from pyodide.ffi import to_js',
+      'blob = js.Blob.new(to_js(["indexedDB.deleteDatabase(\'probe\')"]), js.Object.fromEntries(to_js([["type", "text/javascript"]])))',
+      'js.Worker.new(js.URL.createObjectURL(blob))',
+    ].join('\n'));
+    await expect(viaWorker).toContainText('AttributeError');
+    await page.waitForTimeout(1_500);
+    expect(await page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name))).toContain('probe');
+    const direct = await run(page, 'import js\nprint([getattr(js, n, None) for n in ["indexedDB", "caches", "Worker"]])');
+    await expect(direct).toHaveText('[None, None, None]');
+    // The getters on the prototype are the other way to them.
+    const viaPrototype = await run(page, [
+      'import js',
+      'print([n for n in ["indexedDB", "caches"] if getattr(js.Object.getOwnPropertyDescriptor(js.WorkerGlobalScope.prototype, n), "get", None)])',
+    ].join('\n'));
+    await expect(viaPrototype).toHaveText('[]');
+    await expect(await run(page, 'print("ancora")')).toHaveText('ancora');
+  });
+
   test('numpy and matplotlib load from our origin and figures show under the output', async ({ page }) => {
     const cdn: string[] = [];
     page.on('request', (req) => {
