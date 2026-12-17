@@ -474,6 +474,9 @@ export function PrintPage({ kind }: PrintPageProps) {
   const printQueued = useRef(false);
   // Whether the sheet holds the whole document for the options chosen now.
   const completeRef = useRef(false);
+  // A print on its way to the dialog. The shortcut, unlike the button, stays live meanwhile, and a
+  // second press would open a second dialog after the first.
+  const printingRef = useRef(false);
 
   const handlePrint = useCallback(async () => {
     // No sheet means a message took its place (no chapter chosen, for example): nothing to print.
@@ -485,8 +488,17 @@ export function PrintPage({ kind }: PrintPageProps) {
       window.print();
       return;
     }
-    setPrinting(true);
+    // Only the call that owns the print sets and clears the state.
+    let owner = false;
     try {
+      // The claim comes after an await, because the compiler lint forbids reading a ref in code
+      // render might call. A microtask is enough, and it comes before the wait for images, which can
+      // last seconds: a second press during that wait must find the print taken.
+      await Promise.resolve();
+      if (printingRef.current) return;
+      printingRef.current = true;
+      owner = true;
+      setPrinting(true);
       await waitForImages(sheet);
       await document.fonts?.ready;
       // Flattening the formulas left takes far less time than it saves the browser when it prints,
@@ -504,8 +516,11 @@ export function PrintPage({ kind }: PrintPageProps) {
       }
       window.print();
     } finally {
-      setFinishing(false);
-      setPrinting(false);
+      if (owner) {
+        printingRef.current = false;
+        setFinishing(false);
+        setPrinting(false);
+      }
     }
   }, [mathMode]);
 

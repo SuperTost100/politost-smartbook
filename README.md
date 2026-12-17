@@ -65,8 +65,9 @@ The default build needs no backend, account or database. `npm run build` writes 
 Everything the reader keeps lives in your browser, under the site's origin:
 
 - **Imported books.** Uploaded `.ptsb` files and the copies of catalog books you opened are in the IndexedDB database `politost-smartbook`.
-- **Preferences.** The theme, the last chapter and paragraph read in each book, and the 14-day snooze of the phone install banner are in localStorage (`politost-theme`, `politost-last-read`, `pwa-install-snooze-until`).
-- **App shell.** Production builds cache the app's own files in the Cache Storage entry `smartbook-static-v4`.
+- **Preferences.** The theme, the last chapter and paragraph read in each book, the 14-day snooze of the phone install banner, and the print page's formula mode with the measured layout speed of the device are in localStorage (`politost-theme`, `politost-last-read`, `pwa-install-snooze-until`, `politost-print-formulas`).
+- **This tab only.** The paragraph at the top of the screen for each history entry, so Back and reload return to the same place, and the print options last chosen in each book are in sessionStorage (`politost-scroll-anchors`, `ptsb-print-options`). They last for the tab's session: closing the tab usually clears them, but reopening a closed tab can bring them back. The platform build also keeps the page to return to after "Accedi con Google" there (`politost-oauth-next`) until it has been read.
+- **App shell.** Production builds cache the app's own files in a Cache Storage entry named after the build, such as `smartbook-6f1f58593aaf`. The service worker caches index.html, the entry and the book page when it installs, keeps the other files as they load, and after a deploy keeps the previous build's entry for tabs still open on it, deleting older ones.
 
 There is no export. To back up an imported book, keep its `.ptsb` file and import it again when you need it. "Rimuovi da questo dispositivo" on an imported book's card deletes the book and its reading position. To clear everything, including catalog copies, delete the site's data in your browser settings.
 

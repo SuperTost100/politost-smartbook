@@ -226,7 +226,10 @@ function BookRoutes() {
     const id = bookId ?? '';
     void ensureBookContent(id)
       .then(
-        () => setLoadError(null),
+        // A book left while it loaded must not clear the error of the book open now.
+        () => {
+          if (!cancelled) setLoadError(null);
+        },
         (err: unknown) => {
           console.error(`Il libro ${id} non si apre:`, err);
           if (!cancelled) setLoadError({ id, message: bookOpenProblem(err) });
