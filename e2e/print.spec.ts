@@ -708,6 +708,27 @@ test.describe('Print shortcut', () => {
     await expect.poll(prints).toBe(1);
   });
 
+  test('Ctrl+P pressed again while the print is being prepared opens one dialog', async ({ page }) => {
+    await page.addInitScript(() => {
+      const counter = window as unknown as { prints: number };
+      counter.prints = 0;
+      window.print = () => {
+        counter.prints += 1;
+      };
+    });
+    const prints = () => page.evaluate(() => (window as unknown as { prints: number }).prints);
+    await page.goto('/libro/esempio/stampa/libro', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('button', { name: 'Stampa o salva PDF' })).toBeEnabled();
+
+    // The second press lands while the first is still waiting for images, fonts and formulas.
+    await page.evaluate(() => {
+      for (let i = 0; i < 2; i++) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', ctrlKey: true, cancelable: true, bubbles: true }));
+    });
+    await expect.poll(prints).toBe(1);
+    await page.waitForTimeout(1500);
+    expect(await prints()).toBe(1);
+  });
+
   test('a queued Ctrl+P is dropped when no chapter is left to print', async ({ page }) => {
     await page.addInitScript(() => {
       const counter = window as unknown as { prints: number };
