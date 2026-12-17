@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { App } from 'antd';
 import { useAuth } from '../context/AuthContext';
 import { useReaderFeatures } from '../context/ReaderConfigContext';
-import { getCatalog, initUploadedBooks, registerUploadedBook, unregisterUploadedBook, whenRemoteBooksReady } from '../lib/loader';
+import { getCatalog, initUploadedBooks, registerUploadedBook, unregisterUploadedBook, uploadedBooksOwner, whenRemoteBooksReady } from '../lib/loader';
 import { whenCloudBooksReady } from '../lib/cloudLoader';
 import { removeUploaded, saveUploaded } from '../lib/ptsbStore';
 import { forgetReadingPosition, getReadingPosition, lastReadingPosition, readingPositionPath } from '../lib/readingPosition';
@@ -96,7 +96,8 @@ export function Home() {
     }
   }
 
-  function confirmRemove(id: string, title: string) {
+  /** `owner` is the user whose copy the card shows, read on click (uploadedBooksOwner). */
+  function confirmRemove(id: string, title: string, owner: string | null) {
     modal.confirm({
       title: 'Rimuovere il libro?',
       content: `"${title}" sarà eliminato da questo dispositivo. Potrai importarlo di nuovo dal file .ptsb.`,
@@ -104,8 +105,9 @@ export function Home() {
       cancelText: 'Annulla',
       okButtonProps: { danger: true },
       onOk: async () => {
-        await removeUploaded(id);
-        unregisterUploadedBook(id);
+        await removeUploaded(id, owner);
+        // The list may have moved to another user's books while the dialog was open.
+        if (uploadedBooksOwner() === owner) unregisterUploadedBook(id);
         forgetReadingPosition(id);
         refreshCatalog();
         setUploadStatus(null);
@@ -165,7 +167,7 @@ export function Home() {
                     label: `Capitolo ${position.chapterNumber} · ${position.chapterTitle}`,
                     short: `Cap. ${position.chapterNumber}`,
                   }}
-                  onRemove={book.source === 'uploaded' ? () => confirmRemove(book.id, book.title) : undefined}
+                  onRemove={book.source === 'uploaded' ? () => confirmRemove(book.id, book.title, uploadedBooksOwner()) : undefined}
                 />
               );
             })}

@@ -51,14 +51,18 @@ test('uploaded registry ignores stale loads and releases only replaced URLs', as
     const current = loader.initUploadedBooks('student');
     const [resolveStale, resolveCurrent] = store.pending.splice(0);
     assert.deepEqual(revoked, [], 'loading must not revoke the current book');
+    // Home still lists the signed-out books, so removing one must name their owner.
+    assert.equal(loader.uploadedBooksOwner(), null);
     resolveCurrent([book('current')]);
     await current;
+    assert.equal(loader.uploadedBooksOwner(), 'student');
     const currentData = loader.loadSmartbook('current');
     assert.ok(currentData);
     assert.deepEqual(revoked, [oldUrl]);
 
     resolveStale([book('stale')]);
     await stale;
+    assert.equal(loader.uploadedBooksOwner(), 'student');
     assert.equal(loader.loadSmartbook('current'), currentData);
     assert.equal(loader.loadSmartbook('stale'), null);
     assert.equal(created.length, 2, 'stale results must not allocate blob URLs');

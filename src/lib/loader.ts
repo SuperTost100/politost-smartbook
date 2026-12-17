@@ -248,6 +248,16 @@ function storedToBundle(
 let uploadedInitGeneration = 0;
 /** The user whose books the registry holds, or is loading. Import and removal update it in place. */
 let uploadedLoad: { userId: string | null; job: Promise<void> } | null = null;
+/** The user whose books the registry holds now. It changes only when another user's load ends. */
+let uploadedOwner: string | null = null;
+
+/**
+ * The owner of the imported books Home lists now. Right after a sign-in it is still the previous
+ * user, so removing a book from that list deletes their copy, not the new user's copy with the same id.
+ */
+export function uploadedBooksOwner(): string | null {
+  return uploadedOwner;
+}
 
 /**
  * Read the user's imported books from IndexedDB, once per user. A second call for the same user
@@ -263,6 +273,7 @@ export function initUploadedBooks(userId: string | null): Promise<void> {
     for (const urls of uploadedAssetUrls.values()) revokeAssetUrls(urls);
     uploadedAssetUrls.clear();
     uploadedRegistry = new Map(items.map((s) => [s.config.id, storedToBundle(s)]));
+    uploadedOwner = userId;
     dataCache.clear();
   })();
   const load = { userId, job };
