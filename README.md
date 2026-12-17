@@ -66,7 +66,7 @@ Everything the reader keeps lives in your browser, under the site's origin:
 
 - **Imported books.** Uploaded `.ptsb` files and the copies of catalog books you opened are in the IndexedDB database `politost-smartbook`.
 - **Preferences.** The theme, the last chapter and paragraph read in each book, and the 14-day snooze of the phone install banner are in localStorage (`politost-theme`, `politost-last-read`, `pwa-install-snooze-until`).
-- **App shell.** Production builds cache the app's own files in the Cache Storage entry `smartbook-static-v4`.
+- **App shell.** Production builds cache the app's own files in a Cache Storage entry named after the build, such as `smartbook-6f1f58593aaf`. The service worker caches index.html, the entry and the book page when it installs, keeps the other files as they load, and after a deploy keeps the previous build's entry for tabs still open on it, deleting older ones.
 
 There is no export. To back up an imported book, keep its `.ptsb` file and import it again when you need it. "Rimuovi da questo dispositivo" on an imported book's card deletes the book and its reading position. To clear everything, including catalog copies, delete the site's data in your browser settings.
 
