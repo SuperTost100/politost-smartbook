@@ -24,6 +24,9 @@
   "browser": { "binding": "BROWSER" },
   // The deployed version's id keys the PDF cache, so a deploy starts with fresh PDFs.
   "version_metadata": { "binding": "CF_VERSION_METADATA" },
+  // Renders a visitor may start per minute at /reader/pdf/ (worker.js). The id only has to be
+  // unique in the account.
+  "ratelimits": [{ "name": "PDF_RENDERS", "namespace_id": "1096", "simple": { "limit": 6, "period": 60 } }],
   "vars": {
     // Where the Worker reads the catalog and the books rendered as HTML.
     "BOOKS_URL": "https://books.politost.it"

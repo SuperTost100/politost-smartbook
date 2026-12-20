@@ -257,9 +257,24 @@ const PDF_PARAMS = {
   esercizi: ['capitolo', 'difficolta', 'math', 'soluzioni'],
   esami: ['capitolo', 'difficolta', 'math', 'soluzioni'],
 };
-// Loose on purpose: the page falls back to the default for a value it doesn't know, so this only
-// keeps out characters no option ever holds.
-const PARAM_VALUE = /^[a-z0-9,-]{0,400}$/;
+// Each option in the one spelling the page reads, or null for a value the page treats as the
+// default. A value the page ignores is dropped, so made-up values can't each start a render of the
+// same document.
+const chapterNumber = (value) => (/^\d{1,3}$/.test(value) ? String(Number(value)) : null);
+const OPTION_VALUES = {
+  capitoli: (value) => {
+    if (value === '') return '';
+    const numbers = [...new Set(value.split(',').map((part) => chapterNumber(part.trim())).filter(Boolean))];
+    return numbers.length > 0 && numbers.length <= 200 ? numbers.map(Number).sort((a, b) => a - b).join(',') : null;
+  },
+  capitolo: (value) => (['tutti', 'tutte', 'altri'].includes(value) ? value : chapterNumber(value)),
+  difficolta: (value) => (['facile', 'medio', 'difficile'].includes(value) ? value : null),
+  esercizi: (value) => (['tutti', '3', '5', '10'].includes(value) ? value : null),
+  formulario: (value) => (value === '0' || value === '1' ? value : null),
+  esami: (value) => (value === '0' || value === '1' ? value : null),
+  soluzioni: (value) => (value === '0' || value === '1' ? value : null),
+  math: (value) => (value === 'katex' ? value : null),
+};
 const VERSION = /^[0-9A-Za-z.+-]{1,64}$/;
 
 /**
@@ -279,10 +294,9 @@ export function parsePdfRequest(pathname, searchParams) {
   const section = chapterId === undefined ? route : 'capitolo';
   const query = new URLSearchParams();
   for (const key of PDF_PARAMS[section]) {
-    const value = searchParams.get(key);
-    if (value === null) continue;
-    if (!PARAM_VALUE.test(value)) return { error: `Malformed ${key}` };
-    query.set(key, value);
+    const raw = searchParams.get(key);
+    const value = raw === null || raw.length > 600 ? null : OPTION_VALUES[key](raw);
+    if (value !== null) query.set(key, value);
   }
   query.sort();
   const search = query.toString();
@@ -451,6 +465,12 @@ async function pdfPage(request, env, ctx) {
 
   let job = rendering.get(key);
   if (!job) {
+    // Each visitor starts only a few renders a minute, so one can't spend the account's browser
+    // time; the reader then makes the PDF on the device. Hosts without the binding skip it.
+    if (env.PDF_RENDERS) {
+      const { success } = await env.PDF_RENDERS.limit({ key: request.headers.get('CF-Connecting-IP') ?? 'unknown' });
+      if (!success) return plain('Too many PDFs in a minute, try again later', 429, { 'Retry-After': '60' });
+    }
     // The print page on this request's own origin, so local development renders the local build.
     job = withTimeout(renderPdf(env, url.origin + parsed.printPath, builtin ? null : parsed.version), RENDER_MS + 5_000, 'rendering the PDF')
       .then(

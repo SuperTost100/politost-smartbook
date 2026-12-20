@@ -62,11 +62,17 @@ test('keeps an empty chapter list, which prints no chapter', () => {
   assert.equal(parse('/libro/fisica-1/stampa/libro', 'v=1&capitoli=').printPath, '/reader/libro/fisica-1/stampa/libro?capitoli=');
 });
 
-test('rejects option values no option holds, but not dropped parameters', () => {
-  assert.ok(parse('/libro/fisica-1/stampa/libro', 'v=1&capitoli=<script>').error);
-  assert.ok(parse('/libro/fisica-1/stampa/libro', 'v=1&soluzioni=0%0A').error);
-  assert.ok(parse('/libro/fisica-1/stampa/libro', `v=1&capitoli=${'1,'.repeat(250)}`).error);
-  assert.equal(parse('/libro/fisica-1/stampa/libro', 'v=1&return=<script>').error, undefined);
+test('drops option values the page ignores, so they share the default document', () => {
+  const plainBook = parse('/libro/fisica-1/stampa/libro', 'v=1').printPath;
+  for (const junk of ['capitoli=<script>', 'soluzioni=0%0A', 'esercizi=7', 'formulario=forse', 'math=flat', 'math=zzz1', 'return=<script>']) {
+    assert.equal(parse('/libro/fisica-1/stampa/libro', `v=1&${junk}`).printPath, plainBook, junk);
+  }
+  assert.equal(parse('/libro/fisica-1/stampa/esercizi', 'v=1&capitolo=x&difficolta=estrema').printPath, '/reader/libro/fisica-1/stampa/esercizi');
+});
+
+test('writes each option in one spelling', () => {
+  assert.equal(parse('/libro/fisica-1/stampa/libro', 'v=1&capitoli=3,01,x,3').printPath, '/reader/libro/fisica-1/stampa/libro?capitoli=1%2C3');
+  assert.equal(parse('/libro/fisica-1/stampa/esercizi', 'v=1&capitolo=007').printPath, '/reader/libro/fisica-1/stampa/esercizi?capitolo=7');
 });
 
 test('the cache key holds the deploy, the sorted query and the version', () => {
