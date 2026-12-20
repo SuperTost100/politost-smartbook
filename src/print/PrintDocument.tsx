@@ -165,7 +165,12 @@ export function PrintDocument({ bookTitle, documentTitle, watermarkLabel, opener
                   <span>Nuova pagina</span>
                 </div>
               )}
-              <div className={className} style={page ? { page } : undefined}>
+              {/* The running head again for the PDF made on the device (phonePdf.ts), which cannot read @page rules. */}
+              <div
+                className={className}
+                style={page ? { page } : undefined}
+                data-running-head={part.runningHead ? (part.runningHead.head ?? '') : undefined}
+              >
                 {part.node}
               </div>
             </Fragment>

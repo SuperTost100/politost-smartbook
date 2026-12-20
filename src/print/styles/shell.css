@@ -67,6 +67,13 @@
 .print-toolbar-btn--print { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .print-toolbar-btn--print:hover { background: var(--primary-hover); border-color: var(--primary-hover); color: var(--on-primary); }
 .print-toolbar-btn--print:disabled { opacity: .45; cursor: not-allowed; }
+/* The print button's labels share one cell, so the button keeps one width while it prints, makes a PDF or offers it. */
+.print-toolbar-labels { display: inline-grid; }
+.print-toolbar-labels > span { grid-area: 1 / 1; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); }
+.print-toolbar-labels > span:not([data-active]) { visibility: hidden; }
+.print-toolbar-count { min-width: 5ch; font-variant-numeric: tabular-nums; }
+.print-toolbar-btn--print[aria-disabled="true"] { opacity: .45; cursor: progress; }
+.print-toolbar-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Canvas: the paper backdrop behind the sheet */
 .print-canvas { padding: var(--space-8) var(--space-6) var(--space-16); }

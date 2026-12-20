@@ -353,6 +353,14 @@ function loadBundle(id: string): BookBundle | undefined {
   return cloudRegistry.get(id) ?? uploadedRegistry.get(id) ?? remoteRegistry.get(id)?.bundle ?? builtinRegistry.get(id);
 }
 
+/** Where the copy of a book that opens comes from, in the order of `loadBundle`; null for an unknown book. */
+export function bookSource(id: string): CatalogEntry['source'] | null {
+  if (cloudRegistry.has(id)) return 'cloud';
+  if (uploadedRegistry.has(id)) return 'uploaded';
+  if (remoteRegistry.get(id)?.bundle) return 'remote';
+  return builtinRegistry.has(id) ? 'builtin' : null;
+}
+
 function bundleToData(bundle: BookBundle): SmartbookData {
   const { config, chapterFiles, eserciziRaw, esamiRaw, ide, grafici, assets, mathTrusted } = bundle;
   const chapters = config.chapters.map((meta) => {

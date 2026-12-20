@@ -6,6 +6,11 @@
 // JSON-LD and the text, all rendered by the books repo at build time (books.politost.it/pages/).
 // In the browser the app replaces that text with its own view. When the books site can't be
 // reached, the Worker sends the plain app, which loads books by itself as before.
+//
+// It also prints catalog books to PDF at /reader/pdf/, for the browsers on iOS that ignore
+// window.print() (see "Server PDF" below).
+import puppeteer from '@cloudflare/puppeteer';
+
 const ORIGIN = 'https://politost.it';
 const READER = '/reader';
 const APP_TITLE = 'PoliTost Smartbook';
@@ -229,13 +234,291 @@ async function sitemap(env) {
   });
 }
 
+// Server PDF. Some iOS browsers (Arc Search and other in-app WebKit browsers) ignore
+// window.print(), but they open the share sheet for a PDF, and the sheet has Print. For them the
+// reader asks for /reader/pdf/libro/<id>/stampa/<route>?<options>&v=<version>. The Worker opens
+// the same print page in Browser Run's headless Chrome and saves it with page.pdf(), which prints
+// like desktop Chrome: running heads, vector text, links. Any status but 200 tells the reader to
+// make a simpler PDF on the phone, so every failure here must end in a quick error response.
+
+const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const MAX_ID = 100;
+// Books bundled in the app (src/content/<id>/smartbook.json). The app may open its bundled copy,
+// whose version the catalog doesn't list, so any version is accepted; it still keys the cache.
+const BUILTIN_BOOKS = new Set(['esempio']);
+// The options that change what each route prints (docs/Print.md, src/lib/printOptions.ts,
+// src/print/PrintPage.tsx, src/print/printMath.ts). Everything else is dropped, so it neither
+// reaches the page nor splits the cache: `da` only labels a button in the options panel, and
+// `return` only leads back to the book.
+const PDF_PARAMS = {
+  capitolo: ['esercizi', 'math', 'soluzioni'],
+  libro: ['capitoli', 'esami', 'esercizi', 'formulario', 'math', 'soluzioni'],
+  formulario: ['capitolo', 'math'],
+  esercizi: ['capitolo', 'difficolta', 'math', 'soluzioni'],
+  esami: ['capitolo', 'difficolta', 'math', 'soluzioni'],
+};
+// Each option in the one spelling the page reads, or null for a value the page treats as the
+// default. A value the page ignores is dropped, so made-up values can't each start a render of the
+// same document.
+// Any run of digits, as the page reads it (src/lib/printOptions.ts, src/lib/exerciseNav.ts), so
+// `0001` keeps chapter 1.
+const chapterNumber = (value) => (/^\d+$/.test(value) && Number.isSafeInteger(Number(value)) ? String(Number(value)) : null);
+const OPTION_VALUES = {
+  capitoli: (value) => {
+    if (value === '') return '';
+    const numbers = [...new Set(value.split(',').map((part) => chapterNumber(part.trim())).filter(Boolean))];
+    return numbers.length > 0 && numbers.length <= 200 ? numbers.map(Number).sort((a, b) => a - b).join(',') : null;
+  },
+  capitolo: (value) => (['tutti', 'tutte', 'altri'].includes(value) ? value : chapterNumber(value)),
+  difficolta: (value) => (['facile', 'medio', 'difficile'].includes(value) ? value : null),
+  esercizi: (value) => (['tutti', '3', '5', '10'].includes(value) ? value : null),
+  formulario: (value) => (value === '0' || value === '1' ? value : null),
+  esami: (value) => (value === '0' || value === '1' ? value : null),
+  soluzioni: (value) => (value === '0' || value === '1' ? value : null),
+  math: (value) => (value === 'katex' ? value : null),
+};
+const VERSION = /^[0-9A-Za-z.+-]{1,64}$/;
+
+/**
+ * The print page a PDF request names, or `{ error }` when its path or query is malformed.
+ * `pathname` is the part after /reader/pdf. The query keeps only the options the route prints
+ * with, sorted, so requests for the same document share one cache entry.
+ */
+export function parsePdfRequest(pathname, searchParams) {
+  const match = /^\/libro\/([^/]+)\/stampa\/(capitolo\/([^/]+)|libro|formulario|esercizi|esami)$/.exec(pathname);
+  if (!match) return { error: 'Unknown print route' };
+  const [, bookId, route, chapterId] = match;
+  const ids = chapterId === undefined ? [bookId] : [bookId, chapterId];
+  if (ids.some((id) => id.length > MAX_ID || !ID.test(id))) return { error: 'Malformed book or chapter id' };
+  const version = searchParams.get('v');
+  if (version === null || !VERSION.test(version)) return { error: 'Missing or malformed v' };
+
+  const section = chapterId === undefined ? route : 'capitolo';
+  const query = new URLSearchParams();
+  for (const key of PDF_PARAMS[section]) {
+    const raw = searchParams.get(key);
+    const value = raw === null || raw.length > 600 ? null : OPTION_VALUES[key](raw);
+    if (value !== null) query.set(key, value);
+  }
+  query.sort();
+  const search = query.toString();
+  return { bookId, chapterId, version, printPath: `${READER}/libro/${bookId}/stampa/${route}${search ? `?${search}` : ''}` };
+}
+
+/**
+ * The Cache API key of a PDF. It names the deployed version, so a deploy, which may print
+ * differently, starts with an empty cache. The path is one no request reaches.
+ */
+export function pdfCacheKey(origin, deployId, parsed) {
+  const [path, search = ''] = parsed.printPath.split('?');
+  const query = new URLSearchParams(search);
+  query.set('v', parsed.version);
+  return `${origin}${READER}/pdf-cache/${encodeURIComponent(deployId)}${path.slice(READER.length)}?${query}`;
+}
+
+/** The header that names the PDF after the page's title, as the browser names a saved print. */
+export function contentDisposition(title) {
+  const name = String(title).replace(/[\p{Cc}/\\]/gu, ' ').trim().slice(0, 150) || APP_TITLE;
+  // RFC 8187 leaves ' ( ) * out of the characters a filename* may hold as they are.
+  const encoded = encodeURIComponent(`${name}.pdf`).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `inline; filename*=UTF-8''${encoded}`;
+}
+
+/**
+ * 503 when Browser Run refused a browser: the account is out of new browsers, concurrent browsers
+ * or browser time for the day. The SDK reports its 429 only in the message ("Unable to create new
+ * browser: code: 429: message: Browser time limit exceeded for today"). 502 for anything else.
+ */
+export function renderFailureStatus(error) {
+  const message = error instanceof Error ? error.message : String(error);
+  return /\bcode: 429\b|rate limit|too many requests|time limit exceeded/i.test(message) ? 503 : 502;
+}
+
+// The Workers Free plan has 10 browser minutes a day, and an idle session spends them too, so a
+// new browser stays open only a minute after its last command (the shortest Browser Run allows
+// is 10 s). That still covers a student printing a few chapters in a row.
+const KEEP_ALIVE_MS = 60_000;
+// The whole render, browser included, stays under Browser Run's 60 s browser timeout.
+const RENDER_MS = 50_000;
+const READY_MS = 40_000;
+const READY = 'html[data-print-ready="true"]';
+// The print page reads the formula mode from here (src/lib/printFormulaMode.ts). A fresh browser
+// context has none, and a slow or small headless machine could get Veloce; `best` prints KaTeX.
+const FORMULA_PREFS = ['politost-print-formulas', JSON.stringify({ chosen: 'best', version: 1 })];
+// Wide enough for the desktop layout, where the sheet shows at print size.
+const VIEWPORT = { width: 1280, height: 1024 };
+const PDF_MAX_AGE = 30 * 86400;
+const CLIENT_MAX_AGE = 3600;
+
+const plain = (text, status, headers = {}) =>
+  new Response(text, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...headers } });
+
+function pdfResponse(body, disposition, maxAge) {
+  return new Response(body, {
+    headers: {
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': disposition,
+      'Cache-Control': `public, max-age=${maxAge}`,
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
+
+function withTimeout(promise, ms, what) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`Timed out ${what}`)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+/** A session already running (Browser Run lets several clients share one), else a new one. */
+async function openBrowser(env) {
+  let sessions = [];
+  try {
+    sessions = await puppeteer.sessions(env.BROWSER);
+  } catch (err) {
+    console.error('pdf: listing browser sessions failed', err);
+  }
+  // Sessions with no client connected first.
+  sessions.sort((a, b) => Number(Boolean(a.connectionId)) - Number(Boolean(b.connectionId)));
+  for (const { sessionId } of sessions.slice(0, 3)) {
+    try {
+      return await puppeteer.connect(env.BROWSER, sessionId);
+    } catch (err) {
+      // The session may have closed after it was listed.
+      console.error(`pdf: connecting to browser session ${sessionId} failed`, err);
+    }
+  }
+  return puppeteer.launch(env.BROWSER, { keep_alive: KEEP_ALIVE_MS });
+}
+
+/** The page printed another edition than the one asked for: the catalog changed during the render. */
+class EditionMismatch extends Error {}
+/** The visitor asked for more renders in a minute than PDF_RENDERS allows. */
+class RateLimited extends Error {}
+
+/** Prints `pageUrl`; `edition`, when given, is the book version the page must have loaded. */
+async function renderPdf(env, pageUrl, edition) {
+  const deadline = Date.now() + RENDER_MS;
+  const left = () => Math.max(1, deadline - Date.now());
+  const browser = await openBrowser(env);
+  try {
+    // A context of its own, so the page starts with no storage from another render.
+    const context = await browser.createBrowserContext();
+    try {
+      const page = await context.newPage();
+      await page.setViewport(VIEWPORT);
+      await page.evaluateOnNewDocument(([key, value]) => {
+        if (location.protocol.startsWith('http')) localStorage.setItem(key, value);
+      }, FORMULA_PREFS);
+      await page.goto(pageUrl, { waitUntil: 'domcontentloaded', timeout: left() });
+      await page.waitForSelector(READY, { timeout: Math.min(READY_MS, left()) });
+      // The state just before the app would call window.print(): images, fonts and flat formulas done.
+      await withTimeout(
+        page.evaluate(async () => {
+          if (typeof window.__politostPreparePrint === 'function') await window.__politostPreparePrint();
+        }),
+        left(),
+        'preparing the print',
+      );
+      if (edition !== null) {
+        const loaded = await page.evaluate(() => document.documentElement.dataset.printVersion ?? null);
+        if (loaded !== edition) throw new EditionMismatch(`Printed version ${loaded}, asked for ${edition}`);
+      }
+      const title = await page.title();
+      const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true, tagged: true, outline: true, timeout: left() });
+      return { pdf, disposition: contentDisposition(title) };
+    } finally {
+      await context.close().catch((err) => console.error('pdf: closing the browser context failed', err));
+    }
+  } finally {
+    // Disconnect, not close: the session stays for the next render until KEEP_ALIVE_MS passes.
+    await browser.disconnect().catch((err) => console.error('pdf: disconnecting from the browser failed', err));
+  }
+}
+
+// Renders running in this isolate, by cache key, so a double tap renders once.
+const rendering = new Map();
+
+async function pdfPage(request, env, ctx) {
+  const url = new URL(request.url);
+  const parsed = parsePdfRequest(url.pathname.slice(`${READER}/pdf`.length), url.searchParams);
+  if (parsed.error) return plain(parsed.error, 400);
+
+  const builtin = BUILTIN_BOOKS.has(parsed.bookId);
+  if (!builtin) {
+    let meta;
+    try {
+      meta = (await library(env)).find((book) => book.id === parsed.bookId);
+    } catch (err) {
+      console.error('pdf: the books site is unreachable', err);
+      return plain('The books site is unreachable', 503, { 'Retry-After': '300' });
+    }
+    if (!meta) return plain('Unknown book', 404);
+    if (parsed.chapterId && !meta.chapters.some((c) => c.id === parsed.chapterId)) return plain('Unknown chapter', 404);
+    if (meta.version !== parsed.version) return plain(`The catalog has version ${meta.version} of this book`, 409);
+  }
+
+  // A builtin book ships in this deploy's bundle, which the key already names: its `v` would only
+  // split the cache.
+  const key = pdfCacheKey(url.origin, env.CF_VERSION_METADATA?.id ?? 'dev', builtin ? { ...parsed, version: 'builtin' } : parsed);
+  const cache = caches.default;
+  const cached = await cache.match(key);
+  if (cached) return pdfResponse(cached.body, cached.headers.get('Content-Disposition'), CLIENT_MAX_AGE);
+
+  let job = rendering.get(key);
+  if (!job) {
+    // The job is in the map before its first await, so a request for the same PDF meanwhile joins
+    // it instead of asking the rate limit and Browser Run for a second render.
+    job = (async () => {
+      // Each visitor starts only a few renders a minute, so one can't spend the account's browser
+      // time; the reader then makes the PDF on the device. Hosts without the binding skip it.
+      if (env.PDF_RENDERS) {
+        const { success } = await env.PDF_RENDERS.limit({ key: request.headers.get('CF-Connecting-IP') ?? 'unknown' });
+        if (!success) throw new RateLimited();
+      }
+      // The print page on this request's own origin, so local development renders the local build.
+      return withTimeout(renderPdf(env, url.origin + parsed.printPath, builtin ? null : parsed.version), RENDER_MS + 5_000, 'rendering the PDF');
+    })().then(
+      (result) => {
+        // The entry stays until the PDF is in the cache, so a request meanwhile finds one or the other.
+        const stored = cache
+          .put(key, pdfResponse(result.pdf, result.disposition, PDF_MAX_AGE))
+          .catch((err) => console.error('pdf: caching failed', err))
+          .finally(() => rendering.delete(key));
+        ctx.waitUntil(stored);
+        return result;
+      },
+      (err) => {
+        rendering.delete(key);
+        throw err;
+      },
+    );
+    rendering.set(key, job);
+  }
+  try {
+    const { pdf, disposition } = await job;
+    return pdfResponse(pdf, disposition, CLIENT_MAX_AGE);
+  } catch (err) {
+    if (err instanceof RateLimited) return plain('Too many PDFs in a minute, try again later', 429, { 'Retry-After': '60' });
+    if (err instanceof EditionMismatch) return plain('The catalog changed while printing, try again', 409);
+    console.error(`pdf: rendering ${parsed.printPath} failed`, err);
+    const status = renderFailureStatus(err);
+    return status === 503
+      ? plain('Browser Run is busy, try again later', 503, { 'Retry-After': '60' })
+      : plain('The PDF could not be made', 502);
+  }
+}
+
 const notFound = () => new Response('Not found', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     if (request.method !== 'GET' && request.method !== 'HEAD') return notFound();
     const path = new URL(request.url).pathname.slice(READER.length);
 
+    if (path.startsWith('/pdf/')) return pdfPage(request, env, ctx);
     if (path === '/sitemap.xml') return sitemap(env);
     if (path === '/') return libraryPage(request, env);
     const book = /^\/libro\/([^/]+)\/?(.*?)\/?$/.exec(path);

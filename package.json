@@ -14,7 +14,7 @@
     "deploy:politost": "scripts/deploy-politost.sh",
     "validate:chapter": "tsx scripts/validate-chapter.ts",
     "pack:ptsb": "tsx scripts/pack-ptsb.ts",
-    "test:unit": "tsx --test src/lib/*.test.ts",
+    "test:unit": "tsx --test src/lib/*.test.ts deploy/politost/worker.test.mjs",
     "test:security": "tsx --test src/lib/sanitizeHtml.test.ts",
     "test:content": "npm run test --prefix packages/content-core && tsx --test src/lib/safeMathExpr.test.ts src/lib/ptsb.test.ts src/lib/consentVersion.test.ts",
     "test:print": "npm run prepare:e2e && playwright test e2e/print.spec.ts",
@@ -30,9 +30,11 @@
     "antd": "^6.7.0",
     "dompurify": "^3.4.18",
     "fflate": "^0.8.3",
+    "jspdf": "^4.2.1",
     "katex": "^0.19.1",
     "lucide-react": "^1.73.0",
     "markdown-it": "^15.0.3",
+    "modern-screenshot": "^4.7.0",
     "monaco-editor": "^0.58.0",
     "numbl": "0.4.24",
     "plotly.js": "4.3.1",
@@ -45,6 +47,7 @@
     "temml": "^0.14.0"
   },
   "devDependencies": {
+    "@cloudflare/puppeteer": "^3.0.0",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.65.1",
     "@types/jsdom": "^30.0.0",

@@ -155,6 +155,8 @@ async function logPrints(page: Page) {
     window.print = () => {
       const sheet = document.querySelector<HTMLElement>('.print-sheet')!;
       log.push(`${sheet.dataset.math ?? 'none'}:${sheet.querySelectorAll('.katex-base:not(.katex-flat)').length}`);
+      // As Chromium's dialog does; a print with no sign of a dialog makes a PDF instead (usePdfFallback).
+      for (const type of ['beforeprint', 'afterprint']) window.dispatchEvent(new Event(type));
     };
   });
 }

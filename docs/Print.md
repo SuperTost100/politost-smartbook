@@ -173,6 +173,39 @@ A device given Veloce by the measurement shows a line above the sheet, "Stampa v
 |---------|----------------------------|-------------------------------|
 | Chrome, Edge | yes | yes (`@page` margin boxes, named pages per chapter) |
 | Firefox, Safari | yes | no (margin boxes not supported yet) |
+| Browsers that cannot print (Arc Search on iOS, some in-app browsers and Android WebViews) | yes, in a PDF | yes, drawn in the PDF |
+
+### When the browser cannot print
+
+Some browsers have a `window.print()` that does nothing. In Arc Search on iOS it returns at once, shows no dialog and fires no `beforeprint` or `afterprint`, and printing from an iframe does nothing either. These browsers can still share a PDF file, and the iOS share sheet has Print. So the print button checks whether a dialog opened, and makes a PDF where none did (`src/print/usePdfFallback.ts`, with the parts that need no DOM in `src/lib/printFallback.ts`):
+
+1. **Stampa o salva PDF** calls `window.print()` as before, inside the tap on Apple browsers, and `detectPrintDialog` waits for `beforeprint`, `afterprint` or a `matchMedia('print')` change. Chromium and Firefox fire `beforeprint` inside the call, so there the answer is immediate. Elsewhere the page waits `PRINT_DIALOG_WAIT_MS` (1500 ms) and shows nothing meanwhile. iOS Safari's timing is not measured yet; the constant is the one place to tune it.
+2. With no sign of a dialog, the browser is remembered in `localStorage` (`politost-print-pdf`, or for this page only where storage is blocked), the button reads **Preparo il PDF…** with the pages drawn so far (`3/12`), and the PDF is made (see below).
+3. When it is ready, the page calls `navigator.share({ files: [pdf], title })`. A `NotAllowedError` means the tap's activation expired while the PDF was made: the button reads **Stampa il PDF**, and the next tap shares it. An `AbortError` means the student closed the sheet, and the button goes back to normal. A browser that cannot share files (`navigator.canShare` missing or false) opens the PDF in a new tab, or in this tab when the pop-up is refused, again after a fresh tap when the first one has expired.
+4. In a remembered browser the button skips `window.print()`. The PDF is prepared as soon as the sheet is ready, 1 s after the last option change, and again when the options change, so one tap opens the share sheet. A `beforeprint` from this page or from the browser's own menu forgets the browser.
+5. If neither source gives a PDF, the page says "Non riesco a preparare il PDF. Riprova." and the button goes back to normal.
+
+Every label shares one grid cell inside the button, so it keeps one width, and a status line announces **Preparo il PDF…** and the ready PDF to screen readers. Below 520 px the button shows only "Stampa", or the spinner and the page count.
+
+### Where the PDF comes from
+
+1. **The server**, for books of the catalog (`bookSource` in `src/lib/loader.ts` is `builtin` or `remote`) on a device that is online. Imported and platform books never leave the device. The page asks for
+
+   ```
+   GET <base>pdf/libro/<book-id>/stampa/<route>?<the print page's query without return>&v=<book version>
+   ```
+
+   where `<route>` is `capitolo/<chapter-id>`, `libro`, `formulario`, `esercizi` or `esami`, and waits up to 60 s. It takes the answer only if the status is 200, the type is `application/pdf` and the bytes start with `%PDF`. Anything else, such as the 404 of a host without the endpoint, falls through to the device. The PoliTost Worker renders the page with Cloudflare Browser Run. It keeps only the options the route prints with, each in the one spelling the page reads (a value the page ignores is dropped, so it shares the default document's cached PDF), and each visitor can start 6 renders a minute (the `PDF_RENDERS` rate limit); past that it answers 429 and the device makes the PDF.
+2. **The device** (`src/print/phonePdf.ts`, loaded on demand with jsPDF and modern-screenshot, about 138 KB gzipped). It copies the sheet into a hidden iframe whose viewport is the printed column (174 mm), with the page's stylesheets rewritten so the `@media print` rules apply and the `screen` ones drop, and measures the column: the lines of text (`Range.getClientRects()`), images and inline formulas, borders, the blocks with `break-inside: avoid` that fit on a page, the `break-before: page` starts, and the `break-after: avoid`, orphans and widows that a break should avoid. `choosePageBreaks` (`src/lib/pdfPages.ts`) turns that into A4 pages of 255 mm, cutting only between lines, and at the page height only when one piece is taller than a page. Each page is a copy of the blocks that reach into it, drawn by modern-screenshot at 192 dpi (a full page is 2.5 megapixels, far below iOS's 16.7 per canvas) and placed as a JPEG at quality 0.85 between the margins of the `@page` rule (20 mm, 18 mm, 22 mm). jsPDF draws the running heads and `page / pages` in the margins as the margin boxes do in Chromium, with the whole book's chapter heads (`data-running-head` on each part) and no head on the first page, and adds a link for each `http(s)` link. The images of imported books are blob: URLs, which the CSP keeps modern-screenshot from fetching, so they are drawn from a canvas. The sheet is prepared first as for printing (images, fonts, flat formulas), so it works offline too. A chapter of Fisica 1 (42 pages) takes about 21 s in desktop Chromium and makes a 14 MB PDF; the same chapter prints to 41 pages from Chromium.
+
+### For the server's renderer
+
+The page tells a headless browser when it can be printed:
+
+- `<html data-print-ready="true">` is set while the sheet is complete and the print button is ready, and removed otherwise. `data-print-version` holds the version of the book the page loaded, and it stays while the formulas are flattened.
+- `window.__politostPreparePrint()` returns a promise that resolves once the sheet's images and fonts have loaded and its formulas are flattened, everything the print button waits for before `window.print()` (`preparePrint` in `src/print/PrintPage.tsx`, the same code path).
+
+The renderer waits for the attribute, calls the function, checks that the page loaded the version the request asked for (a catalog book published meanwhile gets 409, and nothing is cached), then prints to PDF. It stores `{ "chosen": "best" }` in `politost-print-formulas` before the page loads, so the page uses the book's formulas.
 
 ## Tests
 
@@ -180,7 +213,7 @@ A device given Veloce by the measurement shows a line above the sheet, "Stampa v
 npm run test:print
 ```
 
-`src/lib/flatFormulas.test.ts` covers the lengths of flat formulas, which parts stay outside the clipping box and which KaTeX classes draw. `e2e/print.spec.ts` covers the previews, flat formulas (after readiness, at KaTeX's positions, printing at once, printing inside the click in Safari, `?math=katex`, an option), print media, the options and the URL, the remembered options, the toolbar at 320px, the phone options sheet, a whole-book PDF export, and a book of wide formulas whose print documents must not be wider than the printed column. `src/lib/printOptions.test.ts` covers the URL parsing, the exercise picks and the remembered options. The cloud-book case runs only with `VITE_PLATFORM_ENABLED=true`.
+`src/lib/flatFormulas.test.ts` covers the lengths of flat formulas, which parts stay outside the clipping box and which KaTeX classes draw. `e2e/print.spec.ts` covers the previews, flat formulas (after readiness, at KaTeX's positions, printing at once, printing inside the click in Safari, `?math=katex`, an option), print media, the options and the URL, the remembered options, the toolbar at 320px, the phone options sheet, a whole-book PDF export, and a book of wide formulas whose print documents must not be wider than the printed column. `e2e/print-fallback.spec.ts` covers a browser that cannot print: the phone PDF on one tap, the server's PDF, a remembered browser, a share that needs a second tap, and a browser that prints as usual. `src/lib/pdfPages.test.ts` covers the page breaks and `src/lib/printFallback.test.ts` the dialog check, the remembered browser, the server address and the PDF check. `src/lib/printOptions.test.ts` covers the URL parsing, the exercise picks and the remembered options. The cloud-book case runs only with `VITE_PLATFORM_ENABLED=true`.
 
 `e2e/fast-print.spec.ts` covers fast print: the default on a slow device, the line and its samples, a choice that survives a reload, every kind of print, links and their targets, stretched arrows, even line spacing, wide formulas and a formula Temml cannot render. With flat formulas it covers printing Veloce at once, a switch from Migliore to Veloce and back (also while a pass runs), a new width and `?math=katex` in each mode. `src/lib/printFormulaMode.test.ts` covers the decision and its storage, `src/lib/printMathml.test.ts` the conversion. Every e2e spec starts from a stored measurement of a fast device (`playwright.config.ts`), so the machine that runs them cannot switch them to fast print.
 

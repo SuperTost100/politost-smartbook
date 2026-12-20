@@ -379,6 +379,8 @@ test.describe('Flat formulas in the print preview', () => {
       window.print = () => {
         const sheet = document.querySelector<HTMLElement>('.print-sheet')!;
         log.push(`${sheet.dataset.math}:${sheet.querySelectorAll('.katex-base:not(.katex-flat)').length}`);
+        // As Chromium's dialog does; a print with no sign of a dialog makes a PDF instead (usePdfFallback).
+        for (const type of ['beforeprint', 'afterprint']) window.dispatchEvent(new Event(type));
       };
       // Click the moment the button is ready, before the flattening that starts after the next paint.
       new MutationObserver((_, observer) => {
@@ -404,6 +406,8 @@ test.describe('Flat formulas in the print preview', () => {
       window.addEventListener('click', () => (inClick = false));
       window.print = () => {
         log.push(`${inClick ? 'inside' : 'after'} the click`);
+        // As Chromium's dialog does; a print with no sign of a dialog makes a PDF instead (usePdfFallback).
+        for (const type of ['beforeprint', 'afterprint']) window.dispatchEvent(new Event(type));
       };
       new MutationObserver((_, observer) => {
         const button = document.querySelector<HTMLButtonElement>('button[aria-label="Stampa o salva PDF"]');
@@ -424,6 +428,8 @@ test.describe('Flat formulas in the print preview', () => {
       (window as unknown as { prints: number }).prints = 0;
       window.print = () => {
         (window as unknown as { prints: number }).prints += 1;
+        // As Chromium's dialog does; a print with no sign of a dialog makes a PDF instead (usePdfFallback).
+        for (const type of ['beforeprint', 'afterprint']) window.dispatchEvent(new Event(type));
       };
     });
     await page.goto(`${URL}&math=katex`, PRINT_GOTO_OPTIONS);
@@ -681,6 +687,8 @@ test.describe('Print shortcut', () => {
       counter.prints = 0;
       window.print = () => {
         counter.prints += 1;
+        // As Chromium's dialog does; a print with no sign of a dialog makes a PDF instead (usePdfFallback).
+        for (const type of ['beforeprint', 'afterprint']) window.dispatchEvent(new Event(type));
       };
     });
     const prints = () => page.evaluate(() => (window as unknown as { prints: number }).prints);
@@ -714,6 +722,8 @@ test.describe('Print shortcut', () => {
       counter.prints = 0;
       window.print = () => {
         counter.prints += 1;
+        // As Chromium's dialog does; a print with no sign of a dialog makes a PDF instead (usePdfFallback).
+        for (const type of ['beforeprint', 'afterprint']) window.dispatchEvent(new Event(type));
       };
     });
     const prints = () => page.evaluate(() => (window as unknown as { prints: number }).prints);
@@ -742,6 +752,8 @@ test.describe('Print shortcut', () => {
         counter.prints = 0;
         window.print = () => {
           counter.prints += 1;
+          // As Chromium's dialog does; a print with no sign of a dialog makes a PDF instead (usePdfFallback).
+          for (const type of ['beforeprint', 'afterprint']) window.dispatchEvent(new Event(type));
         };
       });
       const prints = () => page.evaluate(() => (window as unknown as { prints: number }).prints);
@@ -765,6 +777,8 @@ test.describe('Print shortcut', () => {
       counter.prints = 0;
       window.print = () => {
         counter.prints += 1;
+        // As Chromium's dialog does; a print with no sign of a dialog makes a PDF instead (usePdfFallback).
+        for (const type of ['beforeprint', 'afterprint']) window.dispatchEvent(new Event(type));
       };
     });
     const prints = () => page.evaluate(() => (window as unknown as { prints: number }).prints);

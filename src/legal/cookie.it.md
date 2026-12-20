@@ -1,6 +1,6 @@
 # Cookie policy
 
-**Versione:** 2026-12-17
+**Versione:** 2026-12-20
 
 Il reader non imposta cookie. Usa solo la memoria del tuo browser, per servizi che chiedi tu: ricordare il tema, dove eri arrivato e i libri che hai aperto o importato. Per questo non chiediamo il consenso e non mostriamo un banner.
 
@@ -15,6 +15,8 @@ Nessuna di queste chiavi arriva al server o traccia la navigazione fra siti.
 **`pwa-install-snooze-until`.** Se chiudi l'avviso di installazione sul telefono, salviamo fino a quando non mostrarlo di nuovo. L'intervallo è 14 giorni.
 
 **`politost-print-formulas`.** Chiave in localStorage, usata dalla pagina di stampa. La prima volta che apri l'anteprima, se serve, misuriamo quanti millisecondi impiega il dispositivo a impaginare alcune formule e salviamo quel numero con la versione del metodo di misura, così sappiamo se stampare le formule nel modo «Migliore» o in quello «Veloce». Se scegli tu uno dei due modi, salviamo anche la tua scelta, che vale per tutti i libri su quel browser. Resta sul browser e non arriva al server.
+
+**`politost-print-pdf`.** Chiave in localStorage, usata dalla pagina di stampa. Alcuni browser, per esempio quelli integrati in altre app sul telefono, non aprono la finestra di stampa. Se dopo «Stampa» la finestra non compare, salviamo il valore `1`, così le volte successive il pulsante prepara subito un PDF e apre la condivisione, da cui puoi stamparlo. Se in seguito il browser apre la finestra di stampa, cancelliamo la chiave. Resta sul browser e non arriva al server.
 
 **`politost-scroll-anchors`.** Chiave in sessionStorage. Per ogni pagina della cronologia della scheda salva il paragrafo che avevi in cima allo schermo, così tornando indietro, andando avanti o ricaricando ritrovi lo stesso punto del capitolo. Tiene al massimo le ultime 100 pagine e dura quanto la sessione della scheda: di solito sparisce quando la chiudi, ma il browser può ripristinarla se riapri la scheda chiusa.
 
