@@ -77,7 +77,9 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin || !url.pathname.startsWith(BASE)) return;
   const path = url.pathname.slice(BASE.length);
-  if (path.startsWith('api') || path.startsWith('users') || path.startsWith('auth')) {
+  // PDFs from the server (deploy/politost/worker.js) go to the network and are never cached: a
+  // failed one must reach the page as an error, not as the offline app.
+  if (path.startsWith('api') || path.startsWith('users') || path.startsWith('auth') || path.startsWith('pdf/')) {
     return;
   }
 

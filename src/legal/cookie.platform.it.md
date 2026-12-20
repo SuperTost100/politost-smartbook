@@ -1,6 +1,6 @@
 # Cookie policy
 
-**Versione:** 2026-12-17
+**Versione:** 2026-12-20
 
 PoliTost Smartbook usa un cookie di sessione e, sul tuo browser, alcune chiavi di memoria locale. Non usiamo cookie di profilazione o di statistica.
 
@@ -23,6 +23,8 @@ Non sono cookie e non tracciano la navigazione fra siti.
 **`politost-print-formulas`.** Chiave in localStorage, usata dalla pagina di stampa. La prima volta che apri l'anteprima, se serve, misuriamo quanti millisecondi impiega il dispositivo a impaginare alcune formule e salviamo quel numero con la versione del metodo di misura, così sappiamo se stampare le formule nel modo «Migliore» o in quello «Veloce». Se scegli tu uno dei due modi, salviamo anche la tua scelta, che vale per tutti i libri su quel browser. Resta sul browser e non arriva al server.
 
 **`politost-last-read`.** Chiave in localStorage. Per ogni libro aperto su quel browser salva l'ultimo capitolo letto, con numero e titolo, e, se avevi superato il primo paragrafo, anche il paragrafo a cui eri arrivato, sempre con numero e titolo. Salva inoltre quanto del capitolo hai letto e quando, così la home può proporti «Riprendi» partendo dal libro letto per ultimo. Resta sul browser e non arriva al server. «Rimuovi da questo dispositivo» cancella la posizione di quel libro. «Esci» cancella le posizioni di tutti i libri, così chi usa il browser dopo di te non vede dove eri arrivato.
+
+**`politost-print-pdf`.** Chiave in localStorage, usata dalla pagina di stampa. Alcuni browser, per esempio quelli integrati in altre app sul telefono, non aprono la finestra di stampa. Se dopo «Stampa» la finestra non compare, salviamo il valore `1`, così le volte successive il pulsante prepara subito un PDF e apre la condivisione, da cui puoi stamparlo. Se in seguito il browser apre la finestra di stampa, cancelliamo la chiave. Resta sul browser e non arriva al server.
 
 **`politost-scroll-anchors`.** Chiave in sessionStorage. Per ogni pagina della cronologia della scheda salva il paragrafo che avevi in cima allo schermo, così tornando indietro, andando avanti o ricaricando ritrovi lo stesso punto del capitolo. Tiene al massimo le ultime 100 pagine e dura quanto la sessione della scheda: di solito sparisce quando la chiudi, ma il browser può ripristinarla se riapri la scheda chiusa.
 

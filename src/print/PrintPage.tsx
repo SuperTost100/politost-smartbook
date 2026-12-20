@@ -3,7 +3,7 @@ import { useCloudChapter } from '../hooks/useCloudChapter';
 import { usePrintShortcut } from '../hooks/usePrintShortcut';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { isCloudBook, loadSmartbook } from '../lib/loader';
+import { bookSource, isCloudBook, loadSmartbook } from '../lib/loader';
 import { resolveBookAsset } from '../lib/cloudAssets';
 import { withLoadedChapter } from '../lib/chapterNav';
 import { buildFormulaIndex } from '../lib/parser';
@@ -45,6 +45,9 @@ import { usePartMathml, useFormulaMode } from './useFormulaMode';
 import type { FormulaMode } from '../lib/printFormulaMode';
 import { FastPrintNotice } from './FastPrintNotice';
 import { linkPrintRefs } from '../lib/printLinks';
+import { pdfServerUrl } from '../lib/printFallback';
+import { usePdfFallback, type PdfPhase } from './usePdfFallback';
+import { waitForImages } from './waitForImages';
 import {
   bookParts,
   cachedPick,
@@ -102,17 +105,14 @@ function printsOnlyFromTheClick(): boolean {
   return navigator.vendor.startsWith('Apple');
 }
 
-/** Wait for every <img> in the sheet, so the print dialog never snapshots a half-loaded figure. */
-async function waitForImages(root: ParentNode, timeoutMs = 8000): Promise<void> {
-  const pending = [...root.querySelectorAll('img')].filter((img) => !img.complete);
-  if (pending.length === 0) return;
-  const loads = pending.map(
-    (img) => new Promise<void>((resolve) => {
-      img.addEventListener('load', () => resolve(), { once: true });
-      img.addEventListener('error', () => resolve(), { once: true });
-    }),
-  );
-  await Promise.race([Promise.all(loads), new Promise((r) => setTimeout(r, timeoutMs))]);
+declare global {
+  interface Window {
+    /**
+     * For the server that renders the print to a PDF (docs/Print.md, "Browser support"): waits for
+     * what `window.print()` waits for, once `<html data-print-ready="true">` is set.
+     */
+    __politostPreparePrint?: () => Promise<void>;
+  }
 }
 
 interface PrintToolbarProps {
@@ -126,6 +126,10 @@ interface PrintToolbarProps {
   /** Nothing to print yet (no chapter chosen): the button stays, disabled. */
   blocked?: boolean;
   printing?: boolean;
+  /** The PDF made where the browser cannot print (usePdfFallback). */
+  pdf?: PdfPhase;
+  /** Read out by screen readers when the PDF's state changes. */
+  pdfStatus?: string;
   onOptions?: () => void;
   optionsOpen?: boolean;
 }
@@ -139,10 +143,15 @@ function PrintToolbar({
   ready = true,
   blocked = false,
   printing,
+  pdf,
+  pdfStatus,
   onOptions,
   optionsOpen,
 }: PrintToolbarProps) {
   const title = documentTitle ? `${bookTitle} · ${documentTitle}` : bookTitle;
+  const making = pdf?.kind === 'making' ? pdf : null;
+  const share = pdf?.kind === 'share';
+  const state = making ? 'making' : share ? 'share' : 'print';
   return (
     <header className="print-toolbar no-print" aria-label="Barra strumenti anteprima di stampa">
       <Link to="/" className="print-toolbar-brand" aria-label="Libreria PoliTost Smartbook">
@@ -177,18 +186,35 @@ function PrintToolbar({
           </button>
         )}
         {onPrint && (
-          ready || blocked ? (
+          ready || blocked || making ? (
+            // One button through every state, so focus stays on it, and as wide as its widest label.
             <button
               type="button"
               className="print-toolbar-btn print-toolbar-btn--print"
               onClick={onPrint}
-              disabled={printing || blocked}
-              aria-busy={printing}
-              aria-label="Stampa o salva PDF"
+              disabled={(printing && !making) || blocked}
+              aria-disabled={making ? true : undefined}
+              aria-busy={printing || Boolean(making)}
+              aria-label={making ? 'Preparo il PDF…' : share ? 'Stampa il PDF' : 'Stampa o salva PDF'}
             >
-              <Printer size={16} strokeWidth={1.75} aria-hidden />
-              <span>
-                Stampa<span className="print-toolbar-btn-extra"> o salva PDF</span>
+              <span className="print-toolbar-labels">
+                <span data-active={state === 'print' || undefined}>
+                  <Printer size={16} strokeWidth={1.75} aria-hidden />
+                  <span>
+                    Stampa<span className="print-toolbar-btn-extra"> o salva PDF</span>
+                  </span>
+                </span>
+                <span data-active={state === 'share' || undefined}>
+                  <Printer size={16} strokeWidth={1.75} aria-hidden />
+                  <span>
+                    Stampa<span className="print-toolbar-btn-extra"> il PDF</span>
+                  </span>
+                </span>
+                <span data-active={state === 'making' || undefined}>
+                  <span className="print-toolbar-spinner" aria-hidden />
+                  <span className="print-toolbar-btn-extra">Preparo il PDF…</span>
+                  <span className="print-toolbar-count">{making && making.total > 0 ? `${making.done}/${making.total}` : ''}</span>
+                </span>
               </span>
             </button>
           ) : (
@@ -198,6 +224,9 @@ function PrintToolbar({
             </button>
           )
         )}
+        <span className="print-toolbar-status" role="status">
+          {pdfStatus}
+        </span>
       </div>
     </header>
   );
@@ -477,15 +506,42 @@ export function PrintPage({ kind }: PrintPageProps) {
   // A print on its way to the dialog. The shortcut, unlike the button, stays live meanwhile, and a
   // second press would open a second dialog after the first.
   const printingRef = useRef(false);
+  // The print a queued Ctrl+P makes once the document is ready: it watches for the dialog, set below.
+  const queuedPrint = useRef(() => window.print());
 
-  const handlePrint = useCallback(async () => {
+  /**
+   * What a print waits for, here and on the server (`__politostPreparePrint`): the sheet's images and
+   * fonts, and the formulas still to flatten. Resolves true when it had to flatten, which takes long
+   * enough for the options to change meanwhile.
+   */
+  const preparePrint = useCallback(
+    async (sheet: HTMLElement): Promise<boolean> => {
+      await waitForImages(sheet);
+      await document.fonts?.ready;
+      // Flattening the formulas left takes far less time than it saves the browser when it prints,
+      // so they are flattened first (docs/Print.md). A fast-print sheet has KaTeX only where Temml
+      // failed, usually nowhere.
+      if (mathMode !== 'flat' || sheet.dataset.math === 'flat' || !sheet.querySelector('.katex')) return false;
+      setFinishing(true);
+      try {
+        await finishFlattening(sheet);
+      } finally {
+        setFinishing(false);
+      }
+      return true;
+    },
+    [mathMode],
+  );
+
+  /** Prepares the sheet and calls `print`, which opens the dialog and watches for it. */
+  const handlePrint = useCallback(async (print: () => void) => {
     // No sheet means a message took its place (no chapter chosen, for example): nothing to print.
-    const sheet = document.querySelector('.print-sheet');
+    const sheet = document.querySelector<HTMLElement>('.print-sheet');
     if (!sheet) return;
     // The button shows ready once images and fonts have loaded, so the print loses nothing; formulas
     // not flattened yet print as KaTeX drew them, which looks the same but prints slower.
     if (printsOnlyFromTheClick()) {
-      window.print();
+      print();
       return;
     }
     // Only the call that owns the print sets and clears the state.
@@ -499,30 +555,19 @@ export function PrintPage({ kind }: PrintPageProps) {
       printingRef.current = true;
       owner = true;
       setPrinting(true);
-      await waitForImages(sheet);
-      await document.fonts?.ready;
-      // Flattening the formulas left takes far less time than it saves the browser when it prints,
-      // so they are flattened first (docs/Print.md). A fast-print sheet has KaTeX only where Temml
-      // failed, usually nowhere.
-      if (mathMode === 'flat' && sheet instanceof HTMLElement && sheet.dataset.math !== 'flat' && sheet.querySelector('.katex')) {
-        setFinishing(true);
-        await finishFlattening(sheet);
-        setFinishing(false);
-        // The options changed while this waited: the print follows the new document once it is ready.
-        if (!completeRef.current) {
-          printQueued.current = true;
-          return;
-        }
+      // The options changed while the formulas flattened: the print follows the new document once it is ready.
+      if ((await preparePrint(sheet)) && !completeRef.current) {
+        printQueued.current = true;
+        return;
       }
-      window.print();
+      print();
     } finally {
       if (owner) {
         printingRef.current = false;
-        setFinishing(false);
         setPrinting(false);
       }
     }
-  }, [mathMode]);
+  }, [preparePrint]);
 
   // The document is ready to print once every part is mounted and its images and fonts have loaded.
   const parts = useMemo(() => doc?.parts ?? [], [doc]);
@@ -575,7 +620,7 @@ export function PrintPage({ kind }: PrintPageProps) {
       afterPaint(flatten);
       if (printQueued.current) {
         printQueued.current = false;
-        void handlePrint();
+        void handlePrint(queuedPrint.current);
       }
     })();
     return () => {
@@ -651,14 +696,59 @@ export function PrintPage({ kind }: PrintPageProps) {
   );
 
   const canPrint = Boolean(view?.printable) && !view?.message && !(cloud && (cloudLoading || cloudError));
+  const printReady = ready && !finishing && canPrint;
+
+  // Only the books of the catalog go to the server; imported and platform books stay on the device.
+  const source = bookId ? bookSource(bookId) : null;
+  const serverUrl =
+    bookId && (source === 'builtin' || source === 'remote')
+      ? pdfServerUrl(import.meta.env.BASE_URL, bookId, kind === 'capitolo' ? `capitolo/${chapterId}` : kind, searchParams.toString(), data?.config.version)
+      : null;
+  const pdf = usePdfFallback({
+    signature: `${signature}|${mathMode}`,
+    ready: printReady,
+    serverUrl,
+    title: data && doc ? `${data.config.title} · ${doc.documentTitle}` : '',
+    runningHead: { left: data?.config.title ?? '', right: doc?.documentTitle ?? '' },
+    preparePrint,
+  });
+  const { tap, watchPrint } = pdf;
+  useEffect(() => {
+    queuedPrint.current = () => watchPrint(() => window.print());
+  }, [watchPrint]);
+  // The print button and Ctrl+P: the PDF where the browser cannot print, the dialog elsewhere.
+  const printOrShare = useCallback(() => {
+    if (!tap()) void handlePrint(() => watchPrint(() => window.print()));
+  }, [tap, watchPrint, handlePrint]);
+
   usePrintShortcut(
     canPrint
       ? () => {
-          if (ready) void handlePrint();
+          if (ready) printOrShare();
           else printQueued.current = true;
         }
       : undefined,
   );
+
+  // The readiness contract of the server's renderer (docs/Print.md, "Browser support").
+  useEffect(() => {
+    if (!printReady) return;
+    const root = document.documentElement;
+    root.dataset.printReady = 'true';
+    return () => {
+      delete root.dataset.printReady;
+    };
+  }, [printReady]);
+  useEffect(() => {
+    const prepare = async () => {
+      const sheet = document.querySelector<HTMLElement>('.print-sheet');
+      if (sheet) await preparePrint(sheet);
+    };
+    window.__politostPreparePrint = prepare;
+    return () => {
+      if (window.__politostPreparePrint === prepare) delete window.__politostPreparePrint;
+    };
+  }, [preparePrint]);
 
   if (!bookId || !data) return <BookNotFound />;
 
@@ -681,6 +771,8 @@ export function PrintPage({ kind }: PrintPageProps) {
         ready={toolbar?.ready}
         blocked={toolbar?.blocked}
         printing={printing}
+        pdf={pdf.phase}
+        pdfStatus={pdf.status}
         onOptions={panel && !wide ? () => setOptionsOpen(true) : undefined}
         optionsOpen={optionsOpen}
       />
@@ -774,6 +866,7 @@ export function PrintPage({ kind }: PrintPageProps) {
       <PrintMessage>{view.message}</PrintMessage>
     ) : (
       <>
+        {pdf.phase.kind === 'error' && <PrintMessage tone="error">Non riesco a preparare il PDF. Riprova.</PrintMessage>}
         {notice}
         <div className="fast-print-stage" data-switching={rebuilding || undefined}>
           {rebuilding && (
@@ -799,7 +892,7 @@ export function PrintPage({ kind }: PrintPageProps) {
     {
       documentTitle: view.documentTitle,
       sectionLabel: view.sectionLabel,
-      onPrint: () => void handlePrint(),
+      onPrint: () => printOrShare(),
       ready: ready && !finishing,
       blocked: !canPrint,
     },
