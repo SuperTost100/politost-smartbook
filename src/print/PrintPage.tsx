@@ -731,18 +731,25 @@ export function PrintPage({ kind }: PrintPageProps) {
   );
 
   // The readiness contract of the server's renderer (docs/Print.md, "Browser support").
-  // The version tells it which edition of the book this page printed.
-  const printedVersion = data?.config.version;
   useEffect(() => {
     if (!printReady) return;
     const root = document.documentElement;
     root.dataset.printReady = 'true';
-    if (printedVersion) root.dataset.printVersion = printedVersion;
     return () => {
       delete root.dataset.printReady;
+    };
+  }, [printReady]);
+  // The edition of the book this page printed. It stays while the formulas are flattened, which
+  // takes printReady away, so the renderer can read it as soon as __politostPreparePrint resolves.
+  const printedVersion = data?.config.version;
+  useEffect(() => {
+    if (!printedVersion) return;
+    const root = document.documentElement;
+    root.dataset.printVersion = printedVersion;
+    return () => {
       delete root.dataset.printVersion;
     };
-  }, [printReady, printedVersion]);
+  }, [printedVersion]);
   useEffect(() => {
     const prepare = async () => {
       const sheet = document.querySelector<HTMLElement>('.print-sheet');

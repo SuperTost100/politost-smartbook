@@ -203,6 +203,30 @@ test.describe('Print where the browser cannot print', () => {
     expect(pdf).toContain('esercizi=tutti');
   });
 
+  test('a PDF made in advance and dropped when the options changed is made again after they change back', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('politost-print-pdf', '1'));
+    await cannotPrint(page);
+    const serverPdf = Buffer.from('%PDF-1.4\n%%EOF\n', 'latin1');
+    const asked: string[] = [];
+    await page.route('**/pdf/libro/**', (route) => {
+      asked.push(route.request().url());
+      return route.fulfill({ status: 200, contentType: 'application/pdf', body: serverPdf });
+    });
+    await page.goto('/libro/esempio/stampa/capitolo/nel-libro', PRINT_GOTO_OPTIONS);
+    // The PDF made in advance, a second after the document was ready.
+    await expect.poll(() => asked.length, { timeout: 15_000 }).toBe(1);
+    await page.waitForTimeout(200);
+    // Another document and back, faster than the next PDF in advance would start.
+    const exercises = page.getByRole('switch', { name: 'Esercizi alla fine del capitolo' });
+    await exercises.click();
+    await expect(page).toHaveURL(/esercizi=/);
+    await exercises.click();
+    await expect(page).not.toHaveURL(/esercizi=/);
+    await page.getByRole('button', PRINT).click();
+    await expect.poll(() => shares(page), { timeout: 15_000 }).toHaveLength(1);
+    await expect(page.getByRole('button', PRINT)).toBeEnabled();
+  });
+
   test('a browser whose print opens a dialog prints as before: no PDF, nothing remembered', async ({ page }) => {
     await cannotPrint(page, { printEvents: true });
     const asked = await noServerPdf(page);

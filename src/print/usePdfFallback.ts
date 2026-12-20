@@ -87,7 +87,8 @@ export function usePdfFallback(input: PdfFallbackInput) {
   const start = useCallback((): Job => {
     const { signature, serverUrl, title, runningHead, preparePrint } = latest.current;
     const current = job.current;
-    if (current && current.signature === signature && !current.failed) return current;
+    // An aborted job never delivers, even when its PDF was finished before the options changed.
+    if (current && current.signature === signature && !current.failed && !current.controller.signal.aborted) return current;
     current?.controller.abort();
     const controller = new AbortController();
     const progress = { done: 0, total: 0 };

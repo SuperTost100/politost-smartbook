@@ -260,7 +260,9 @@ const PDF_PARAMS = {
 // Each option in the one spelling the page reads, or null for a value the page treats as the
 // default. A value the page ignores is dropped, so made-up values can't each start a render of the
 // same document.
-const chapterNumber = (value) => (/^\d{1,3}$/.test(value) ? String(Number(value)) : null);
+// Any run of digits, as the page reads it (src/lib/printOptions.ts, src/lib/exerciseNav.ts), so
+// `0001` keeps chapter 1.
+const chapterNumber = (value) => (/^\d+$/.test(value) && Number.isSafeInteger(Number(value)) ? String(Number(value)) : null);
 const OPTION_VALUES = {
   capitoli: (value) => {
     if (value === '') return '';
@@ -393,6 +395,8 @@ async function openBrowser(env) {
 
 /** The page printed another edition than the one asked for: the catalog changed during the render. */
 class EditionMismatch extends Error {}
+/** The visitor asked for more renders in a minute than PDF_RENDERS allows. */
+class RateLimited extends Error {}
 
 /** Prints `pageUrl`; `edition`, when given, is the book version the page must have loaded. */
 async function renderPdf(env, pageUrl, edition) {
@@ -465,35 +469,39 @@ async function pdfPage(request, env, ctx) {
 
   let job = rendering.get(key);
   if (!job) {
-    // Each visitor starts only a few renders a minute, so one can't spend the account's browser
-    // time; the reader then makes the PDF on the device. Hosts without the binding skip it.
-    if (env.PDF_RENDERS) {
-      const { success } = await env.PDF_RENDERS.limit({ key: request.headers.get('CF-Connecting-IP') ?? 'unknown' });
-      if (!success) return plain('Too many PDFs in a minute, try again later', 429, { 'Retry-After': '60' });
-    }
-    // The print page on this request's own origin, so local development renders the local build.
-    job = withTimeout(renderPdf(env, url.origin + parsed.printPath, builtin ? null : parsed.version), RENDER_MS + 5_000, 'rendering the PDF')
-      .then(
-        (result) => {
-          // The entry stays until the PDF is in the cache, so a request meanwhile finds one or the other.
-          const stored = cache
-            .put(key, pdfResponse(result.pdf, result.disposition, PDF_MAX_AGE))
-            .catch((err) => console.error('pdf: caching failed', err))
-            .finally(() => rendering.delete(key));
-          ctx.waitUntil(stored);
-          return result;
-        },
-        (err) => {
-          rendering.delete(key);
-          throw err;
-        },
-      );
+    // The job is in the map before its first await, so a request for the same PDF meanwhile joins
+    // it instead of asking the rate limit and Browser Run for a second render.
+    job = (async () => {
+      // Each visitor starts only a few renders a minute, so one can't spend the account's browser
+      // time; the reader then makes the PDF on the device. Hosts without the binding skip it.
+      if (env.PDF_RENDERS) {
+        const { success } = await env.PDF_RENDERS.limit({ key: request.headers.get('CF-Connecting-IP') ?? 'unknown' });
+        if (!success) throw new RateLimited();
+      }
+      // The print page on this request's own origin, so local development renders the local build.
+      return withTimeout(renderPdf(env, url.origin + parsed.printPath, builtin ? null : parsed.version), RENDER_MS + 5_000, 'rendering the PDF');
+    })().then(
+      (result) => {
+        // The entry stays until the PDF is in the cache, so a request meanwhile finds one or the other.
+        const stored = cache
+          .put(key, pdfResponse(result.pdf, result.disposition, PDF_MAX_AGE))
+          .catch((err) => console.error('pdf: caching failed', err))
+          .finally(() => rendering.delete(key));
+        ctx.waitUntil(stored);
+        return result;
+      },
+      (err) => {
+        rendering.delete(key);
+        throw err;
+      },
+    );
     rendering.set(key, job);
   }
   try {
     const { pdf, disposition } = await job;
     return pdfResponse(pdf, disposition, CLIENT_MAX_AGE);
   } catch (err) {
+    if (err instanceof RateLimited) return plain('Too many PDFs in a minute, try again later', 429, { 'Retry-After': '60' });
     if (err instanceof EditionMismatch) return plain('The catalog changed while printing, try again', 409);
     console.error(`pdf: rendering ${parsed.printPath} failed`, err);
     const status = renderFailureStatus(err);

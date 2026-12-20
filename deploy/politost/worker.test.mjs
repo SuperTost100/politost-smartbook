@@ -73,6 +73,9 @@ test('drops option values the page ignores, so they share the default document',
 test('writes each option in one spelling', () => {
   assert.equal(parse('/libro/fisica-1/stampa/libro', 'v=1&capitoli=3,01,x,3').printPath, '/reader/libro/fisica-1/stampa/libro?capitoli=1%2C3');
   assert.equal(parse('/libro/fisica-1/stampa/esercizi', 'v=1&capitolo=007').printPath, '/reader/libro/fisica-1/stampa/esercizi?capitolo=7');
+  // Any run of digits names a chapter, as on the page.
+  assert.equal(parse('/libro/esempio/stampa/libro', 'v=1&capitoli=0001,2').printPath, '/reader/libro/esempio/stampa/libro?capitoli=1%2C2');
+  assert.equal(parse('/libro/fisica-1/stampa/esercizi', 'v=1&capitolo=0001').printPath, '/reader/libro/fisica-1/stampa/esercizi?capitolo=1');
 });
 
 test('the cache key holds the deploy, the sorted query and the version', () => {
