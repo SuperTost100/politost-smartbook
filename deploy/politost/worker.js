@@ -377,7 +377,11 @@ async function openBrowser(env) {
   return puppeteer.launch(env.BROWSER, { keep_alive: KEEP_ALIVE_MS });
 }
 
-async function renderPdf(env, pageUrl) {
+/** The page printed another edition than the one asked for: the catalog changed during the render. */
+class EditionMismatch extends Error {}
+
+/** Prints `pageUrl`; `edition`, when given, is the book version the page must have loaded. */
+async function renderPdf(env, pageUrl, edition) {
   const deadline = Date.now() + RENDER_MS;
   const left = () => Math.max(1, deadline - Date.now());
   const browser = await openBrowser(env);
@@ -400,6 +404,10 @@ async function renderPdf(env, pageUrl) {
         left(),
         'preparing the print',
       );
+      if (edition !== null) {
+        const loaded = await page.evaluate(() => document.documentElement.dataset.printVersion ?? null);
+        if (loaded !== edition) throw new EditionMismatch(`Printed version ${loaded}, asked for ${edition}`);
+      }
       const title = await page.title();
       const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true, tagged: true, outline: true, timeout: left() });
       return { pdf, disposition: contentDisposition(title) };
@@ -420,7 +428,8 @@ async function pdfPage(request, env, ctx) {
   const parsed = parsePdfRequest(url.pathname.slice(`${READER}/pdf`.length), url.searchParams);
   if (parsed.error) return plain(parsed.error, 400);
 
-  if (!BUILTIN_BOOKS.has(parsed.bookId)) {
+  const builtin = BUILTIN_BOOKS.has(parsed.bookId);
+  if (!builtin) {
     let meta;
     try {
       meta = (await library(env)).find((book) => book.id === parsed.bookId);
@@ -433,7 +442,9 @@ async function pdfPage(request, env, ctx) {
     if (meta.version !== parsed.version) return plain(`The catalog has version ${meta.version} of this book`, 409);
   }
 
-  const key = pdfCacheKey(url.origin, env.CF_VERSION_METADATA?.id ?? 'dev', parsed);
+  // A builtin book ships in this deploy's bundle, which the key already names: its `v` would only
+  // split the cache.
+  const key = pdfCacheKey(url.origin, env.CF_VERSION_METADATA?.id ?? 'dev', builtin ? { ...parsed, version: 'builtin' } : parsed);
   const cache = caches.default;
   const cached = await cache.match(key);
   if (cached) return pdfResponse(cached.body, cached.headers.get('Content-Disposition'), CLIENT_MAX_AGE);
@@ -441,19 +452,29 @@ async function pdfPage(request, env, ctx) {
   let job = rendering.get(key);
   if (!job) {
     // The print page on this request's own origin, so local development renders the local build.
-    job = withTimeout(renderPdf(env, url.origin + parsed.printPath), RENDER_MS + 5_000, 'rendering the PDF')
-      .then((result) => {
-        const stored = cache.put(key, pdfResponse(result.pdf, result.disposition, PDF_MAX_AGE));
-        ctx.waitUntil(stored.catch((err) => console.error('pdf: caching failed', err)));
-        return result;
-      })
-      .finally(() => rendering.delete(key));
+    job = withTimeout(renderPdf(env, url.origin + parsed.printPath, builtin ? null : parsed.version), RENDER_MS + 5_000, 'rendering the PDF')
+      .then(
+        (result) => {
+          // The entry stays until the PDF is in the cache, so a request meanwhile finds one or the other.
+          const stored = cache
+            .put(key, pdfResponse(result.pdf, result.disposition, PDF_MAX_AGE))
+            .catch((err) => console.error('pdf: caching failed', err))
+            .finally(() => rendering.delete(key));
+          ctx.waitUntil(stored);
+          return result;
+        },
+        (err) => {
+          rendering.delete(key);
+          throw err;
+        },
+      );
     rendering.set(key, job);
   }
   try {
     const { pdf, disposition } = await job;
     return pdfResponse(pdf, disposition, CLIENT_MAX_AGE);
   } catch (err) {
+    if (err instanceof EditionMismatch) return plain('The catalog changed while printing, try again', 409);
     console.error(`pdf: rendering ${parsed.printPath} failed`, err);
     const status = renderFailureStatus(err);
     return status === 503

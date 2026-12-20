@@ -558,6 +558,8 @@ export async function makePhonePdf(sheet: HTMLElement, options: PhonePdfOptions)
       onProgress?.(index + 1, pages.length);
       await yieldToBrowser();
     }
+    // Cancelled while the last page was drawn: the PDF is of a document no longer on screen.
+    signal?.throwIfAborted();
     return pdf.output('blob');
   } finally {
     if (context) destroyContext(context);

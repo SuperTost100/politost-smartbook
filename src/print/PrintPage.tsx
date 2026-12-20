@@ -731,14 +731,18 @@ export function PrintPage({ kind }: PrintPageProps) {
   );
 
   // The readiness contract of the server's renderer (docs/Print.md, "Browser support").
+  // The version tells it which edition of the book this page printed.
+  const printedVersion = data?.config.version;
   useEffect(() => {
     if (!printReady) return;
     const root = document.documentElement;
     root.dataset.printReady = 'true';
+    if (printedVersion) root.dataset.printVersion = printedVersion;
     return () => {
       delete root.dataset.printReady;
+      delete root.dataset.printVersion;
     };
-  }, [printReady]);
+  }, [printReady, printedVersion]);
   useEffect(() => {
     const prepare = async () => {
       const sheet = document.querySelector<HTMLElement>('.print-sheet');

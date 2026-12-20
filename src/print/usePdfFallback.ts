@@ -70,6 +70,18 @@ export function usePdfFallback(input: PdfFallbackInput) {
   // A share sheet on screen, or a print waiting for its dialog: another tap waits for them.
   const delivering = useRef(false);
   const watching = useRef(false);
+  // A tap that came while the document was still being put together: it makes the PDF once ready.
+  const pending = useRef(false);
+  // Bumped to try a pending tap again when the document it waited for is already on screen.
+  const [retry, setRetry] = useState(0);
+  // After the preview closes, nothing it started may begin new work.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   /** The PDF for the document on screen now: the one being made, or a new one. */
   const start = useCallback((): Job => {
@@ -150,23 +162,42 @@ export function usePdfFallback(input: PdfFallbackInput) {
     [open],
   );
 
-  const makeAndDeliver = useCallback(async () => {
+  const makeAndDeliver = useCallback(async (): Promise<void> => {
+    if (!mounted.current) return;
+    // A document still mounting its parts would give a PDF with parts missing: the tap waits for it.
+    if (!latest.current.ready) {
+      pending.current = true;
+      setPhase({ kind: 'making', done: 0, total: 0 });
+      return;
+    }
     const current = start();
     setPhase({ kind: 'making', ...current.progress });
-    let file: File;
+    let file: File | null = null;
     try {
       file = await current.file;
     } catch (error) {
-      if (current.controller.signal.aborted) {
-        setPhase((p) => (p.kind === 'making' ? IDLE : p));
+      if (!current.controller.signal.aborted) {
+        console.warn('PDF non preparato:', error);
+        setPhase({ kind: 'error', signature: current.signature });
         return;
       }
-      console.warn('PDF non preparato:', error);
-      setPhase({ kind: 'error', signature: current.signature });
+    }
+    // The options changed while the PDF was made: the tap still asks for a PDF, of the new document.
+    if (!file || current.controller.signal.aborted || job.current !== current) {
+      if (!mounted.current) return;
+      pending.current = true;
+      setRetry((n) => n + 1);
       return;
     }
     await deliver(file, current.signature);
   }, [start, deliver]);
+
+  const { signature, ready } = input;
+  useEffect(() => {
+    if (!ready || !pending.current) return;
+    pending.current = false;
+    void makeAndDeliver();
+  }, [ready, signature, retry, makeAndDeliver]);
 
   /** Prints with `print`, which must run now (Safari prints only inside the tap), and watches for the dialog. */
   const watchPrint = useCallback(
@@ -175,6 +206,7 @@ export function usePdfFallback(input: PdfFallbackInput) {
       watching.current = true;
       void detectPrintDialog(print).then((opened) => {
         watching.current = false;
+        if (!mounted.current) return;
         if (opened) {
           forgetPrintsToPdf();
           setRemembered(false);
@@ -188,7 +220,6 @@ export function usePdfFallback(input: PdfFallbackInput) {
     [makeAndDeliver],
   );
 
-  const { signature, ready } = input;
   // A PDF ready to share or an error belongs to the document it was made for.
   const shown: PdfPhase = (phase.kind === 'share' || phase.kind === 'error') && phase.signature !== signature ? IDLE : phase;
 

@@ -202,10 +202,10 @@ Every label shares one grid cell inside the button, so it keeps one width, and a
 
 The page tells a headless browser when it can be printed:
 
-- `<html data-print-ready="true">` is set while the sheet is complete and the print button is ready, and removed otherwise.
+- `<html data-print-ready="true">` is set while the sheet is complete and the print button is ready, and removed otherwise. `data-print-version` beside it holds the version of the book the page loaded.
 - `window.__politostPreparePrint()` returns a promise that resolves once the sheet's images and fonts have loaded and its formulas are flattened, everything the print button waits for before `window.print()` (`preparePrint` in `src/print/PrintPage.tsx`, the same code path).
 
-The renderer waits for the attribute, calls the function, then prints to PDF. It stores `{ "chosen": "best" }` in `politost-print-formulas` before the page loads, so the page uses the book's formulas.
+The renderer waits for the attribute, calls the function, checks that the page loaded the version the request asked for (a catalog book published meanwhile gets 409, and nothing is cached), then prints to PDF. It stores `{ "chosen": "best" }` in `politost-print-formulas` before the page loads, so the page uses the book's formulas.
 
 ## Tests
 

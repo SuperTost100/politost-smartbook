@@ -187,6 +187,22 @@ test.describe('Print where the browser cannot print', () => {
     await expect(page.getByRole('button', PRINT)).toBeEnabled();
   });
 
+  test('options changed while the dialog is awaited give the PDF of the new document', async ({ page }) => {
+    await cannotPrint(page);
+    const asked = await noServerPdf(page);
+    await page.goto('/libro/esempio/stampa/capitolo/nel-libro', PRINT_GOTO_OPTIONS);
+    await page.getByRole('button', PRINT).click();
+    // Before the wait for a dialog ends: the document grows by the chapter's exercises.
+    await page.getByRole('switch', { name: 'Esercizi alla fine del capitolo' }).click();
+    await expect(page).toHaveURL(/esercizi=/);
+    await expect.poll(() => shares(page), { timeout: 30_000 }).toHaveLength(1);
+    const pdf = bytesOf((await shares(page))[0]).toString('latin1');
+    // The PDF is of the document with the exercises, asked for and drawn once it was complete.
+    expect(new URL(asked.at(-1)!).searchParams.get('esercizi')).toBeTruthy();
+    // Its pages are images, but its links name the document they were drawn from.
+    expect(pdf).toContain('esercizi=tutti');
+  });
+
   test('a browser whose print opens a dialog prints as before: no PDF, nothing remembered', async ({ page }) => {
     await cannotPrint(page, { printEvents: true });
     const asked = await noServerPdf(page);
