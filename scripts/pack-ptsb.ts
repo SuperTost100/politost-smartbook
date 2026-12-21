@@ -6,7 +6,11 @@
 import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { parseArgs } from 'node:util';
+import { JSDOM } from 'jsdom';
 import { packBook } from '@politost/content-core';
+
+// The SVG check in bundle validation parses each drawing with a DOMParser, which Node lacks.
+(globalThis as { window?: unknown }).window ??= new JSDOM('').window;
 
 function collectFiles(dir: string, base = dir): Record<string, Uint8Array> {
   const out: Record<string, Uint8Array> = {};

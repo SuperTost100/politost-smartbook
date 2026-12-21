@@ -5,6 +5,7 @@ import { Menu, Printer } from 'lucide-react';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { usePrintShortcut } from '../../hooks/usePrintShortcut';
 import { ThemeToggle } from '../ThemeToggle';
+import { FoldToggle } from '../FoldToggle';
 import { SkipLink } from '../SkipLink';
 import { Mark } from './Lockup';
 import { SectionTabs, type SectionItem } from './SectionTabs';
@@ -92,6 +93,7 @@ export function ReaderShell(props: ReaderShellProps) {
               </button>
             </Tooltip>
           )}
+          {props.activeSection === 'smartbook' && <FoldToggle />}
           <ThemeToggle />
         </div>
       </header>

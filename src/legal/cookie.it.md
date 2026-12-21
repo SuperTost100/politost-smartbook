@@ -1,14 +1,16 @@
 # Cookie policy
 
-**Versione:** 2026-12-20
+**Versione:** 2026-12-21
 
-Il reader non imposta cookie. Usa solo la memoria del tuo browser, per servizi che chiedi tu: ricordare il tema, dove eri arrivato e i libri che hai aperto o importato. Per questo non chiediamo il consenso e non mostriamo un banner.
+Il reader non imposta cookie. Usa solo la memoria del tuo browser, per servizi che chiedi tu: ricordare il tema, se aprire dimostrazioni e svolgimenti, dove eri arrivato e i libri che hai aperto o importato. Per questo non chiediamo il consenso e non mostriamo un banner.
 
 ## Memoria del browser
 
 Nessuna di queste chiavi arriva al server o traccia la navigazione fra siti.
 
 **`politost-theme`.** Chiave in localStorage, valore `light` o `dark`. La scriviamo solo quando usi il pulsante del tema. Finché non lo usi, il reader segue il tema del sistema.
+
+**`politost-folds`.** Chiave in localStorage, valore `open` o `closed`. La scriviamo solo quando usi il pulsante "Dimostrazioni e svolgimenti", per aprire i capitoli con dimostrazioni e svolgimenti aperti o chiusi come hai scelto. Finché non lo usi, sono chiusi.
 
 **`politost-last-read`.** Chiave in localStorage. Per ogni libro aperto salva l'ultimo capitolo letto, con numero e titolo, e, se avevi superato il primo paragrafo, anche il paragrafo a cui eri arrivato, sempre con numero e titolo. Salva inoltre quanto del capitolo hai letto e quando, così la home può proporti «Riprendi» partendo dal libro letto per ultimo. Resta sul browser e non arriva al server. «Rimuovi da questo dispositivo» cancella anche la posizione di quel libro.
 

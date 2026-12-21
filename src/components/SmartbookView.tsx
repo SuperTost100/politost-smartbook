@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useLocation, useNavigationType } from 'react-router-dom';
 import type { Chapter, FormulaRef } from '../types/smartbook';
 import { buildFormulaIndex, preprocessContent } from '../lib/parser';
@@ -19,10 +19,12 @@ import { runWhenIdle } from '../lib/progressive';
 import { closestIntersectingParagraph } from '../lib/activeParagraph';
 import { saveReadingPosition } from '../lib/readingPosition';
 import { pinIntoView, pinnedElement, READER_INPUT, scrollsThePage } from '../lib/scrollPin';
-import { anchorAt, anchorElement, forgetScrollAnchor, readScrollAnchor, saveScrollAnchor } from '../lib/scrollAnchor';
+import { anchorAt, anchorElement, forgetScrollAnchor, readScrollAnchor, reopenAnchorFold, saveScrollAnchor } from '../lib/scrollAnchor';
 import { chapterProgress } from '../lib/chapterProgress';
 import { estimateTextHeight, HEADING_HEIGHT } from '../lib/heightEstimate';
 import { ptsbLayout } from '../../design-system/theme/ptsb-tokens';
+import { FoldCommandProvider, useFoldSetting } from '../context/FoldContext';
+import { foldsState, hasFoldable, type FoldCommand } from '../lib/folds';
 
 interface SmartbookViewProps {
   bookId: string;
@@ -54,6 +56,7 @@ export function SmartbookView({ bookId, chapter, allChapters, resolveAsset, prac
   // The chapter re-renders on every change of the active paragraph, so the text work runs once per chapter.
   const minutes = useMemo(() => readingMinutes(chapter), [chapter]);
   const contents = useMemo(() => chapter.paragraphs.map((p) => preprocessContent(p.content)), [chapter]);
+  const foldable = useMemo(() => chapter.paragraphs.map((p) => hasFoldable([p.content])), [chapter]);
 
   // The browser skips the layout of paragraphs far from the screen (content-visibility in ds.css) and
   // gives them this height until it lays them out. It depends on the width of the text.
@@ -140,8 +143,10 @@ export function SmartbookView({ bookId, chapter, allChapters, resolveAsset, prac
   useLayoutEffect(() => {
     const article = articleRef.current;
     const target = article && restore && anchorElement(article, restore.anchor);
+    if (!target) return undefined;
+    reopenAnchorFold(target, restore.anchor);
     // The pin ends with the entry: Forward can leave without any input that would release it.
-    return target ? pinIntoView(target, 'instant', restore.anchor.top) : undefined;
+    return pinIntoView(target, 'instant', restore.anchor.top);
   }, [restore]);
 
   // The block at the top of the screen, under the header, is saved for this history entry whenever the
@@ -276,6 +281,7 @@ export function SmartbookView({ bookId, chapter, allChapters, resolveAsset, prac
         pieces={pieces}
         pieceHeights={pieceHeights}
         shown={shown}
+        foldable={foldable}
         formulaIndex={formulaIndex}
         resolveAsset={resolveAsset}
         onRefClick={handleRefClick}
@@ -295,6 +301,8 @@ interface ChapterArticleProps {
   pieceHeights: number[][] | null;
   /** The pieces on the page, as "paragraph.piece". */
   shown: Set<string>;
+  /** Per paragraph: it has a proof or a worked solution to fold. */
+  foldable: boolean[];
   formulaIndex: Map<string, FormulaRef>;
   resolveAsset?: (src: string) => string | undefined;
   onRefClick: (e: React.MouseEvent) => void;
@@ -311,6 +319,7 @@ const ChapterArticle = memo(function ChapterArticle({
   pieces,
   pieceHeights,
   shown,
+  foldable,
   formulaIndex,
   resolveAsset,
   onRefClick,
@@ -334,7 +343,7 @@ const ChapterArticle = memo(function ChapterArticle({
             <ParagraphHeading number={`${chapter.meta.number}.${i + 1}`} id={para.id}>
               {para.title}
             </ParagraphHeading>
-            <div className="paragraph-body">
+            <SectionFolds foldable={foldable[i]} shownPieces={pieces[i].filter((_, j) => shown.has(`${i}.${j}`)).length}>
               {pieces[i].map((piece, j) =>
                 shown.has(`${i}.${j}`) ? (
                   <ContentFlow
@@ -349,10 +358,63 @@ const ChapterArticle = memo(function ChapterArticle({
                   <div key={j} className="paragraph-pending" style={{ height: pieceHeights?.[i][j] ?? 0 }} />
                 ),
               )}
-            </div>
+            </SectionFolds>
           </div>
         </section>
       ))}
     </article>
   );
 });
+
+/**
+ * The body of one section (a `## pN` paragraph) with its proofs and worked solutions. They open
+ * closed or open as the reader's setting says, and follow it when it changes. "Apri tutto" and
+ * "Chiudi tutto" act on this section only and leave the setting alone.
+ */
+function SectionFolds({ foldable, shownPieces, children }: { foldable: boolean; shownPieces: number; children: ReactNode }) {
+  const { foldsOpen } = useFoldSetting();
+  const [command, setCommand] = useState<FoldCommand>({ open: foldsOpen, seq: 0 });
+  const [settingSeen, setSettingSeen] = useState(foldsOpen);
+  if (settingSeen !== foldsOpen) {
+    setSettingSeen(foldsOpen);
+    setCommand((c) => ({ open: foldsOpen, seq: c.seq + 1 }));
+  }
+
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [folds, setFoldsShown] = useState<'none' | 'open' | 'closed'>('none');
+  // Again as the parts of a long section reach the page; a command reaches the folds as `toggle` events.
+  useLayoutEffect(() => {
+    if (bodyRef.current) setFoldsShown(foldsState(bodyRef.current));
+  }, [shownPieces]);
+  useEffect(() => {
+    const body = bodyRef.current;
+    if (!body) return;
+    const onToggle = () => setFoldsShown(foldsState(body));
+    // `toggle` does not bubble.
+    body.addEventListener('toggle', onToggle, true);
+    return () => body.removeEventListener('toggle', onToggle, true);
+  }, []);
+  // Before any fold of the section is on the page, the button says what its folds will be.
+  const allOpen = folds === 'none' ? command.open : folds === 'open';
+
+  return (
+    <>
+      {foldable && (
+        <div className="sb-section-tools no-print">
+          <button
+            type="button"
+            className="sb-btn sb-btn-secondary sb-btn-sm sb-fold-all"
+            onClick={() => setCommand((c) => ({ open: !allOpen, seq: c.seq + 1 }))}
+          >
+            {/* Both labels take the same cell, so the button keeps its width when the label changes. */}
+            <span className="sb-fold-all-label" aria-hidden={allOpen}>Apri tutto</span>
+            <span className="sb-fold-all-label" aria-hidden={!allOpen}>Chiudi tutto</span>
+          </button>
+        </div>
+      )}
+      <div ref={bodyRef} className="paragraph-body">
+        <FoldCommandProvider command={command}>{children}</FoldCommandProvider>
+      </div>
+    </>
+  );
+}

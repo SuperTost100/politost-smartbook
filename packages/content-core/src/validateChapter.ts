@@ -1,36 +1,41 @@
 import katex from 'katex';
 import { isValidAssetPath, validateAssetSizes } from './assetResolver';
+import { validateSvgAssets } from './svgAsset';
 import type { Chapter, FormulaRef, IdeSnippet } from './types/smartbook';
-import { validateExercises } from './validateExercises';
+import { FRONTMATTER_UNCLOSED, validateExercises } from './validateExercises';
 import {
   BOX_OPEN_LIKE,
   CANONICAL_FORMULA_OPEN,
   IMAGE_QUOTED_BRACE,
   THEOREM_KINDS,
+  findExampleSolution,
   readBoxOpening,
   scanBoxes,
   type BoxName,
   type BoxSpan,
+  brokenImageLines,
   buildFormulaIndex,
   extractImageRefs,
+  findRefLinks,
+  frontmatterSwallowsContent,
   hasExternalImageMarkdown,
   normalizeNewlines,
   parseChapterMarkdown,
   parseExercises,
 } from './parser';
-import { blankCode } from './renderContent';
+import { blankCode, mathInText } from './renderContent';
 import { compareSpecVersions, validateBookMeta, type BookMeta } from './bookMeta';
 
-const IMAGE_BLOCK = new RegExp(`:::image\\{(${IMAGE_QUOTED_BRACE})\\}`, 'g');
-const REF_LINK = /\[([^\]]+)\]\(ref:(formula\/[\d.]+|chapter\/(\d+)#(p\d+))\)/g;
+const IMAGE_BLOCK = new RegExp(`^:::image\\{(${IMAGE_QUOTED_BRACE})\\}`, 'gm');
 const HOVER_REF = /\{\{formula:([\d.]+)\}\}/g;
 const FORMULA_ID = /^(\d+)\.(\d+)$/;
-const SHORTHAND_FORMULA = /^:::formula\{(?![^}]*\bid=)[^}]+\}\s*$/gm;
+/** A `:::formula{…}` line without `id`. Tested one line at a time. */
+const SHORTHAND_FORMULA = /^:::formula\{(?![^}]*\bid=)[^}]+\}\s*$/;
 const META_HEADING = /(Riepilogo|Sintesi|Sommario|Riassunto)\s+del\s+lavoro\s+svolto/i;
 const META_LINE =
   /(Il testo sorgente è stato|Ho riscritto|Sono stati inseriti \d+ blocchi|NON includere)/i;
 /** Tool-call / wrapper tags a generator leaked into the text (e.g. `</markdown>`, `</invoke>`). */
-const TOOL_MARKUP = /<\/?(?:markdown|invoke|parameter|function_calls|antml:[\w-]+|tool_use|tool_result)(?=[\s/>])[^>]*>/i;
+const TOOL_MARKUP = /<\/?(?:markdown|invoke|parameter|function_calls|antml:[\w-]+|tool_use|tool_result)(?=[\s/>])[^<>]*>/i;
 
 export type ValidateProfile = 'ship' | 'dev';
 
@@ -91,6 +96,9 @@ function validateImagesInContent(
   if (hasExternalImageMarkdown(blanked)) {
     errors.push(`${context}: immagini markdown non consentite — usa un blocco :::image`);
   }
+  for (const line of brokenImageLines(blanked)) {
+    errors.push(`${context}, riga ${line}: blocco :::image non chiuso — scrivi ::: da solo sulla riga dopo la graffa`);
+  }
 
   // extractImageRefs sees the blocks again, so collect first and report each path once.
   const missing = new Set<string>();
@@ -133,17 +141,10 @@ function validateContentQuality(
   warnings: string[],
   strict: boolean,
 ): void {
-  const shorthand = [...raw.matchAll(SHORTHAND_FORMULA)];
-  for (const m of shorthand) {
-    pushFinding(
-      errors,
-      warnings,
-      `Formula shorthand non valida: ${m[0].trim()}`,
-      strict,
-    );
-  }
-
   for (const [i, line] of raw.split('\n').entries()) {
+    if (SHORTHAND_FORMULA.test(line)) {
+      pushFinding(errors, warnings, `Formula shorthand non valida: ${line.trim()}`, strict);
+    }
     if ((line.match(/\*\*/g) ?? []).length % 2 !== 0) {
       pushFinding(
         errors,
@@ -185,19 +186,44 @@ function texError(tex: string, displayMode: boolean, cache: LatexCache): string 
   return error;
 }
 
-/** `findings` is the errors list, or the warnings list where invalid LaTeX must not block a book. */
+/**
+ * Checks the formulas the renderer finds, so `\(…\)` and `\[…\]` count as much as `$…$` and `$$…$$`.
+ * `findings` is the errors list, or the warnings list where invalid LaTeX must not block a book.
+ */
 function validateLatex(latex: string, context: string, findings: string[], cache: LatexCache): void {
-  const blocks = [...latex.matchAll(/\$\$([\s\S]*?)\$\$/g)].map((m) => m[1].trim());
-  const inlines = [...latex.matchAll(/(?<!\$)\$([^$\n]+)\$/g)].map((m) => m[1].trim());
-
-  for (const block of blocks) {
-    const error = texError(block, true, cache);
+  const formulas = mathInText(latex);
+  for (const { tex } of formulas.filter((f) => f.display)) {
+    const error = texError(tex, true, cache);
     if (error !== null) findings.push(`${context}: LaTeX display invalido — ${error}`);
   }
-  for (const inline of inlines) {
-    const error = texError(inline, false, cache);
+  for (const { tex } of formulas.filter((f) => !f.display)) {
+    const error = texError(tex, false, cache);
     if (error !== null) findings.push(`${context}: LaTeX inline invalido — ${error}`);
   }
+}
+
+/**
+ * Each `:::formula{…}…$$` on one line, as `/:::formula\{[^}\n]+\}[^\n]*\$\$/g` finds them, in time linear in the text.
+ */
+function oneLineFormulas(raw: string): string[] {
+  const OPEN = ':::formula{';
+  const found: string[] = [];
+  for (const line of raw.split('\n')) {
+    const lastMath = line.lastIndexOf('$$');
+    let open = line.indexOf(OPEN);
+    while (open !== -1) {
+      const brace = line.indexOf('}', open + OPEN.length);
+      if (brace === -1) break;
+      if (brace > open + OPEN.length && lastMath > brace) {
+        found.push(line.slice(open, lastMath + 2));
+        open = line.indexOf(OPEN, lastMath + 2);
+      } else {
+        // Every opening before `brace` ends its attributes at `brace` too.
+        open = line.indexOf(OPEN, brace + 1);
+      }
+    }
+  }
+  return found;
 }
 
 const PARA_LINE = /^## p\d+ \| .+$/;
@@ -209,6 +235,8 @@ const LEFTOVER_LABEL =
 const EXERCISE_FENCE = /^:::(exercise|hint|solution)(?=[{\s]|$)/;
 /** First content-format version with box blocks. */
 const BOX_SPEC_VERSION = '1.3';
+/** First content-format version with an example's `:::solution` block. */
+const SOLUTION_SPEC_VERSION = '1.5';
 
 export interface ChapterBox {
   name: BoxName;
@@ -216,6 +244,8 @@ export interface ChapterBox {
   id?: string;
   /** Line of the opening `:::name`, counted from the top of the file. */
   line: number;
+  /** An example that ends with its `:::solution` block (content format 1.5). */
+  solution?: true;
 }
 
 /**
@@ -277,9 +307,22 @@ function validateBoxes(raw: string, blankedRaw: string, errors: string[], warnin
     for (const nested of scanBoxes(lines.slice(from, to), body)) {
       errors.push(`Riga ${from + nested.open + 1}: :::${nested.name} dentro :::${span.name}, i blocchi non si annidano`);
     }
+    const solution = span.name === 'example' ? findExampleSolution(lines.slice(from, to), body) : null;
+    if (solution) {
+      found[found.length - 1].solution = true;
+      if (!lines.slice(from, from + solution.open).some((line) => line.trim())) errors.push(`${at}: enunciato vuoto prima di :::solution`);
+      if (!lines.slice(from + solution.open + 1, from + solution.close).some((line) => line.trim())) {
+        errors.push(`Riga ${from + solution.open + 1}: :::solution: corpo vuoto`);
+      }
+    }
     for (const [i, line] of body.entries()) {
+      if (i === solution?.open) continue;
       const fence = EXERCISE_FENCE.exec(line);
-      if (fence) errors.push(`Riga ${from + i + 1}: :::${fence[1]} non ammesso dentro :::${span.name}`);
+      if (fence?.[1] === 'solution' && span.name === 'example') {
+        errors.push(`Riga ${from + i + 1}: :::solution va da solo sulla riga, una sola volta e in fondo all'esempio`);
+      } else if (fence) {
+        errors.push(`Riga ${from + i + 1}: :::${fence[1]} non ammesso dentro :::${span.name}`);
+      }
     }
   };
 
@@ -330,6 +373,7 @@ function checkChapter(
   const availableAssets = options?.availableAssets;
   const latex = options?.latex !== false;
   raw = normalizeNewlines(raw);
+  if (frontmatterSwallowsContent(raw)) errors.push(FRONTMATTER_UNCLOSED);
 
   if (parsed.warnings?.length) warnings.push(...parsed.warnings);
 
@@ -364,13 +408,11 @@ function checkChapter(
         'ogni formula richiede righe separate: :::formula{id="X.Y" label="..."}\\n$$...$$\\n:::',
     );
   }
-  for (const m of raw.matchAll(/:::formula\{[^}]+\}[^\n]*\$\$/g)) {
-    if (!m[0].includes('\n')) {
-      errors.push(
-        `Blocco formula malformato (tutto su una riga): ${m[0].slice(0, 80)}… — ` +
-          'usa :::formula su una riga, $$...$$ sulle righe successive, ::: di chiusura',
-      );
-    }
+  for (const found of oneLineFormulas(raw)) {
+    errors.push(
+      `Blocco formula malformato (tutto su una riga): ${found.slice(0, 80)}… — ` +
+        'usa :::formula su una riga, $$...$$ sulle righe successive, ::: di chiusura',
+    );
   }
 
   const formulaIds = new Set<string>();
@@ -406,8 +448,8 @@ function checkChapter(
         );
       }
     }
-    for (const m of content.matchAll(REF_LINK)) {
-      const ref = m[2];
+    for (const link of findRefLinks(content)) {
+      const ref = link.ref;
       if (ref.startsWith('formula/')) {
         const id = ref.replace('formula/', '');
         if (!knownFormula(id)) {
@@ -419,8 +461,8 @@ function checkChapter(
           );
         }
       } else if (ref.startsWith('chapter/')) {
-        const chNum = Number(m[3]);
-        const paraId = m[4];
+        const chNum = Number(link.chapter);
+        const paraId = link.paragraph!;
         const target = chNum === chapterNumber ? paraIds : options?.bookParagraphs?.get(chNum);
         if ((chNum === chapterNumber || options?.bookParagraphs) && !target?.has(paraId)) {
           warnings.push(`Paragrafo ${p.id}: link ref:${ref} — paragrafo ${paraId} assente`);
@@ -510,14 +552,21 @@ function validateExerciseRefs(
     for (const m of text.matchAll(HOVER_REF)) {
       if (!bookFormulaIndex.has(m[1])) warnings.push(`${context}: riferimento hover {{formula:${m[1]}}} non trovato`);
     }
-    for (const m of text.matchAll(REF_LINK)) {
-      const found = m[3] === undefined
-        ? bookFormulaIndex.has(m[2].replace('formula/', ''))
-        : bookParagraphs.get(Number(m[3]))?.has(m[4]) === true;
-      if (!found) warnings.push(`${context}: link ref:${m[2]} senza destinazione`);
+    for (const link of findRefLinks(text)) {
+      const found = link.chapter === undefined
+        ? bookFormulaIndex.has(link.ref.replace('formula/', ''))
+        : bookParagraphs.get(Number(link.chapter))?.has(link.paragraph!) === true;
+      if (!found) warnings.push(`${context}: link ref:${link.ref} senza destinazione`);
     }
     if (latexCache) validateLatex(text, context, warnings, latexCache);
   }
+}
+
+/** Own keys only, so a file named `toString` or `__proto__` is missing, not a function from Object. */
+function chapterText(chapterFiles: Record<string, string>, file: unknown): string | undefined {
+  if (typeof file !== 'string' || !Object.hasOwn(chapterFiles, file)) return undefined;
+  const raw = chapterFiles[file];
+  return typeof raw === 'string' ? raw : undefined;
 }
 
 export interface BundleValidationResult {
@@ -545,7 +594,10 @@ export function validateBundle(
   const latexCache: LatexCache = new Map();
   const availableAssets = new Set(Object.keys(assets));
 
-  errors.push(...validateAssetSizes(assets));
+  const sizeErrors = validateAssetSizes(assets);
+  errors.push(...sizeErrors);
+  // Parsing is the costly part, so a book already over the size limits is not parsed.
+  if (!sizeErrors.length) errors.push(...validateSvgAssets(assets));
 
   if (!ID_RE.test(config.id)) {
     errors.push(`id smartbook non valido: ${config.id}`);
@@ -563,7 +615,7 @@ export function validateBundle(
 
   const parsedByChapter = new Map<BundleChapter, Chapter>();
   for (const ch of chapters) {
-    const raw = ch && typeof ch === 'object' ? chapterFiles[ch.file] : undefined;
+    const raw = ch && typeof ch === 'object' ? chapterText(chapterFiles, ch.file) : undefined;
     if (raw !== undefined) parsedByChapter.set(ch, parseChapterMarkdown(raw, ch.number));
   }
   const parsedChapters = [...parsedByChapter.values()];
@@ -573,9 +625,10 @@ export function validateBundle(
   // Box ids are unique per block name in the whole book: Teorema 1.2 and Definizione 1.2 can both exist.
   const boxFiles = new Map<string, string>();
   let usesBoxes = false;
+  let usesSolutions = false;
   for (const ch of chapters) {
     if (!ch || typeof ch !== 'object') continue;
-    const raw = chapterFiles[ch.file];
+    const raw = chapterText(chapterFiles, ch.file);
     if (raw === undefined) {
       errors.push(`File capitolo mancante: ${ch.file}`);
       continue;
@@ -590,6 +643,7 @@ export function validateBundle(
     errors.push(...result.errors.map((e) => `${ch.file}: ${e}`));
     warnings.push(...result.warnings.map((w) => `${ch.file}: ${w}`));
     if (result.boxes.length) usesBoxes = true;
+    if (result.boxes.some((box) => box.solution)) usesSolutions = true;
     for (const box of result.boxes) {
       if (box.id === undefined) continue;
       const key = `${box.name} ${box.id}`;
@@ -601,27 +655,38 @@ export function validateBundle(
     }
   }
   const spec = typeof config.specVersion === 'string' ? config.specVersion : '1.0';
-  if (usesBoxes && /^\d+\.\d+$/.test(spec) && compareSpecVersions(spec, BOX_SPEC_VERSION) < 0) {
+  if (usesSolutions && /^\d+\.\d+$/.test(spec) && compareSpecVersions(spec, SOLUTION_SPEC_VERSION) < 0) {
+    // An error when shipping: a reader older than 1.5 lists the book by its specVersion and then refuses the package.
+    pushFinding(
+      errors,
+      warnings,
+      `smartbook.json: i capitoli usano :::solution negli esempi, che chiede specVersion "${SOLUTION_SPEC_VERSION}" o successiva`,
+      strict,
+    );
+  } else if (usesBoxes && /^\d+\.\d+$/.test(spec) && compareSpecVersions(spec, BOX_SPEC_VERSION) < 0) {
     warnings.push(
       `smartbook.json: i capitoli usano blocchi come :::theorem, che chiedono specVersion "${BOX_SPEC_VERSION}" o successiva`,
     );
   }
 
-  if (extras.eserciziRaw) {
-    validateImagesInContent(extras.eserciziRaw, 'esercizi.md', errors, warnings, strict, availableAssets);
-    validateNoToolMarkup(extras.eserciziRaw, 'esercizi.md', errors);
-    const ex = validateExercises(extras.eserciziRaw, 'esercizi');
+  // Chapters are normalized in validateChapter; the line-based checks need the same for these.
+  const eserciziRaw = extras.eserciziRaw && normalizeNewlines(extras.eserciziRaw);
+  const esamiRaw = extras.esamiRaw && normalizeNewlines(extras.esamiRaw);
+  if (eserciziRaw) {
+    validateImagesInContent(eserciziRaw, 'esercizi.md', errors, warnings, strict, availableAssets);
+    validateNoToolMarkup(eserciziRaw, 'esercizi.md', errors);
+    const ex = validateExercises(eserciziRaw, 'esercizi');
     errors.push(...ex.errors.map((e) => `esercizi.md: ${e}`));
     warnings.push(...ex.warnings.map((w) => `esercizi.md: ${w}`));
-    validateExerciseRefs(extras.eserciziRaw, 'esercizi.md', bookParagraphs, bookFormulaIndex, warnings, latex ? latexCache : null);
+    validateExerciseRefs(eserciziRaw, 'esercizi.md', bookParagraphs, bookFormulaIndex, warnings, latex ? latexCache : null);
   }
-  if (extras.esamiRaw) {
-    validateImagesInContent(extras.esamiRaw, 'esami.md', errors, warnings, strict, availableAssets);
-    validateNoToolMarkup(extras.esamiRaw, 'esami.md', errors);
-    const ex = validateExercises(extras.esamiRaw, 'esami');
+  if (esamiRaw) {
+    validateImagesInContent(esamiRaw, 'esami.md', errors, warnings, strict, availableAssets);
+    validateNoToolMarkup(esamiRaw, 'esami.md', errors);
+    const ex = validateExercises(esamiRaw, 'esami');
     errors.push(...ex.errors.map((e) => `esami.md: ${e}`));
     warnings.push(...ex.warnings.map((w) => `esami.md: ${w}`));
-    validateExerciseRefs(extras.esamiRaw, 'esami.md', bookParagraphs, bookFormulaIndex, warnings, latex ? latexCache : null);
+    validateExerciseRefs(esamiRaw, 'esami.md', bookParagraphs, bookFormulaIndex, warnings, latex ? latexCache : null);
   }
   if (extras.graficiRaw) validateGraficiRaw(extras.graficiRaw, errors, warnings);
   if (extras.ideRaw) validateIdeRaw(extras.ideRaw, errors);

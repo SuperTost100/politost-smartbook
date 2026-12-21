@@ -1,4 +1,4 @@
-import { BOX_OPEN_LIKE, normalizeNewlines, opensFence, parseExercises } from './parser';
+import { BOX_OPEN_LIKE, FRONTMATTER_BLOCK, frontmatterSwallowsContent, normalizeNewlines, opensFence, parseExercises } from './parser';
 import { blankCode } from './renderContent';
 
 export interface ExerciseValidationResult {
@@ -8,7 +8,8 @@ export interface ExerciseValidationResult {
   warnings: string[];
 }
 
-const FRONTMATTER = /^---[ \t]*\n([\s\S]*?)\n---/;
+export const FRONTMATTER_UNCLOSED = 'il frontmatter non si chiude prima del testo: scrivi --- da solo sulla riga che lo chiude';
+const FRONTMATTER = /^---[^\S\n]*\n(?:([\s\S]*?)\n)??---[^\S\n]*(?:\n|$)/;
 const FM_TYPE = /^type:\s*(\S+)/m;
 const DIFFICULTY = new Set<string>(['facile', 'medio', 'difficile']);
 
@@ -38,7 +39,8 @@ export function validateExercises(
 
   raw = normalizeNewlines(raw);
   const frontmatter = FRONTMATTER.exec(raw);
-  const type = frontmatter ? FM_TYPE.exec(frontmatter[1])?.[1] : undefined;
+  if (frontmatterSwallowsContent(raw)) errors.push(FRONTMATTER_UNCLOSED);
+  const type = frontmatter ? FM_TYPE.exec(frontmatter[1] ?? '')?.[1] : undefined;
   if (!type) {
     errors.push('frontmatter mancante — atteso --- con type');
   } else if (type !== expectedType) {
@@ -51,7 +53,7 @@ export function validateExercises(
     }
   }
 
-  const body = raw.replace(/^---[\s\S]*?---\n*/, '');
+  const body = raw.replace(FRONTMATTER_BLOCK, '');
   if (unbalancedFences(body)) {
     errors.push('blocchi ::: non bilanciati');
   }

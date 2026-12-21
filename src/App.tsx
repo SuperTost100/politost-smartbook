@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'rea
 import { BrowserRouter, Navigate, Routes, Route, useLocation, useNavigationType } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from './context/ThemeContext';
+import { FoldSettingProvider } from './context/FoldContext';
 import { AntdProvider } from './context/AntdProvider';
 import { ReaderConfigProvider } from './context/ReaderConfigContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -169,11 +170,13 @@ export function App() {
     <ReaderConfigProvider>
       <QueryClientProvider client={queryClient}>
         <ThemeProvider>
-          <AntdProvider>
-            <AuthProvider>
-              <AppRoutes />
-            </AuthProvider>
-          </AntdProvider>
+          <FoldSettingProvider>
+            <AntdProvider>
+              <AuthProvider>
+                <AppRoutes />
+              </AuthProvider>
+            </AntdProvider>
+          </FoldSettingProvider>
         </ThemeProvider>
       </QueryClientProvider>
     </ReaderConfigProvider>

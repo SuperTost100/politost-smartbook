@@ -8,6 +8,7 @@
  * until the reader scrolls on purpose. A tap, such as the one on a section tab, only stops the
  * alignment, so a page that shifts while the reader leaves cannot pass off another paragraph as read.
  */
+import { openFoldsAround } from './folds';
 
 interface Pin {
   element: Element;
@@ -45,6 +46,8 @@ export function pinnedElement(): Element | null {
  */
 export function pinIntoView(element: Element, behavior: 'instant' | 'smooth' = 'instant', top?: number): () => void {
   current?.release();
+  // A target inside a folded proof or solution would have no box to scroll to.
+  openFoldsAround(element);
 
   const align = () => {
     if (top === undefined) element.scrollIntoView({ behavior: 'instant', block: 'start' });
