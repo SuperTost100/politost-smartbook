@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
-import { anchorAt, anchorElement, forgetScrollAnchor, readScrollAnchor, saveScrollAnchor, type ScrollAnchor } from './scrollAnchor.ts';
+import { anchorAt, anchorElement, forgetScrollAnchor, readScrollAnchor, reopenAnchorFold, saveScrollAnchor, type ScrollAnchor } from './scrollAnchor.ts';
 
 function memoryStorage(): Storage {
   const data = new Map<string, string>();
@@ -102,4 +102,47 @@ test('a place with no anchor forgets the one saved before', () => {
   saveScrollAnchor('a', anchor, () => storage);
   forgetScrollAnchor('a', () => storage);
   assert.equal(readScrollAnchor('a', CHAPTER, () => storage), undefined);
+});
+
+test('inside an open worked solution the anchor names the fold, and the return opens it again', () => {
+  const { window } = new JSDOM(`<article>
+    <section class="paragraph-section" id="p1"><div class="paragraph-body">
+      <div class="content-flow"><p>a</p>
+        <div class="sb-box" id="box"><div class="sb-box-main"><p>statement</p></div>
+          <details class="sb-box-fold" open><summary>Svolgimento</summary><div class="sb-box-fold-body"><p id="step">step 3</p></div></details>
+        </div>
+      </div>
+    </div></section></article>`);
+  const { document } = window;
+  const article = document.querySelector('article')!;
+  const box = document.getElementById('box')!;
+  article.querySelector('section')!.getBoundingClientRect = () => ({ top: -3000, bottom: 2000 }) as DOMRect;
+  box.getBoundingClientRect = () => ({ top: -1400, bottom: 600 }) as DOMRect;
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: document });
+  let hit: Element = document.getElementById('step')!;
+  document.elementFromPoint = () => hit;
+  try {
+    const saved = anchorAt(article, CHAPTER, 400, 78);
+    assert.deepEqual(saved, { chapter: CHAPTER, paragraph: 'p1', piece: 0, block: 1, top: -1400, fold: 0 });
+    // Read in the statement, above the fold: nothing to open on the way back.
+    hit = box.querySelector('.sb-box-main p')!;
+    assert.equal(anchorAt(article, CHAPTER, 400, 78)?.fold, undefined);
+    // Back on the page the fold starts closed; the return opens it before pinning the block.
+    const fold = box.querySelector('details')!;
+    fold.open = false;
+    reopenAnchorFold(anchorElement(article, saved!)!, saved!);
+    assert.equal(fold.open, true);
+  } finally {
+    if (previous) Object.defineProperty(globalThis, 'document', previous);
+    else delete (globalThis as { document?: Document }).document;
+  }
+});
+
+test('an anchor with a fold that is not a whole number reads as no anchor', () => {
+  const storage = memoryStorage();
+  storage.setItem('politost-scroll-anchors', JSON.stringify({ a: { ...anchor, fold: 'x' } }));
+  assert.equal(readScrollAnchor('a', CHAPTER, () => storage), undefined);
+  saveScrollAnchor('b', { ...anchor, fold: 1 }, () => storage);
+  assert.deepEqual(readScrollAnchor('b', CHAPTER, () => storage), { ...anchor, fold: 1 });
 });

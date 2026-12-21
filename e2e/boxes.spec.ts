@@ -115,6 +115,23 @@ test.describe('Boxes in chapter text', () => {
     await expect(page.locator('#teorema-1\\.2 details.sb-box-fold')).not.toHaveAttribute('open', '');
   });
 
+  test('Back to a place inside an opened solution opens it again and shows the same text', async ({ page }) => {
+    // Room below the chapter, so the solution's last line can sit at the top of the screen.
+    await page.evaluate(() => { document.body.style.paddingBottom = '2000px'; });
+    const solution = page.locator('details.sb-box-fold[data-fold="solution"]');
+    await solution.locator('summary').click();
+    const line = solution.getByText('e si sostituisce.');
+    await line.evaluate((el) => window.scrollBy({ top: el.getBoundingClientRect().top - 90, behavior: 'instant' }));
+    const before = await line.evaluate((el) => Math.round(el.getBoundingClientRect().top));
+    // The place is saved once the scroll settles.
+    await page.waitForTimeout(600);
+    await page.getByRole('link', { name: 'Formulario' }).first().click();
+    await expect(page).toHaveURL(/formulario/);
+    await page.goBack();
+    await expect(solution).toHaveAttribute('open', '');
+    await expect.poll(() => line.evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBe(before);
+  });
+
   test('on a phone a wide formula in a box scrolls inside the box, numbered or in a proof, with a Tab stop', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 740 });
     // The formula in the text of a theorem, a numbered one, and one in the proof under it.

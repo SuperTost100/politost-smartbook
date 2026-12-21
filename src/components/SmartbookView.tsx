@@ -19,7 +19,7 @@ import { runWhenIdle } from '../lib/progressive';
 import { closestIntersectingParagraph } from '../lib/activeParagraph';
 import { saveReadingPosition } from '../lib/readingPosition';
 import { pinIntoView, pinnedElement, READER_INPUT, scrollsThePage } from '../lib/scrollPin';
-import { anchorAt, anchorElement, forgetScrollAnchor, readScrollAnchor, saveScrollAnchor } from '../lib/scrollAnchor';
+import { anchorAt, anchorElement, forgetScrollAnchor, readScrollAnchor, reopenAnchorFold, saveScrollAnchor } from '../lib/scrollAnchor';
 import { chapterProgress } from '../lib/chapterProgress';
 import { estimateTextHeight, HEADING_HEIGHT } from '../lib/heightEstimate';
 import { ptsbLayout } from '../../design-system/theme/ptsb-tokens';
@@ -143,8 +143,10 @@ export function SmartbookView({ bookId, chapter, allChapters, resolveAsset, prac
   useLayoutEffect(() => {
     const article = articleRef.current;
     const target = article && restore && anchorElement(article, restore.anchor);
+    if (!target) return undefined;
+    reopenAnchorFold(target, restore.anchor);
     // The pin ends with the entry: Forward can leave without any input that would release it.
-    return target ? pinIntoView(target, 'instant', restore.anchor.top) : undefined;
+    return pinIntoView(target, 'instant', restore.anchor.top);
   }, [restore]);
 
   // The block at the top of the screen, under the header, is saved for this history entry whenever the

@@ -14,6 +14,12 @@ export interface ScrollAnchor {
   block: number;
   /** The anchor's top, in pixels from the top of the viewport. */
   top: number;
+  /**
+   * The open fold of the block (a proof or a worked solution, counted in the block) that the reader was
+   * reading in. Folds start closed, so the return opens it again: closed, the block is shorter and the
+   * same top shows other text.
+   */
+  fold?: number;
 }
 
 const STORAGE_KEY = 'politost-scroll-anchors';
@@ -34,7 +40,14 @@ function readStore(storage: Storage): Store {
 function isAnchor(value: unknown): value is ScrollAnchor {
   if (!value || typeof value !== 'object') return false;
   const v = value as Record<string, unknown>;
-  return typeof v.chapter === 'string' && typeof v.paragraph === 'string' && Number.isInteger(v.piece) && Number.isInteger(v.block) && typeof v.top === 'number';
+  return (
+    typeof v.chapter === 'string' &&
+    typeof v.paragraph === 'string' &&
+    Number.isInteger(v.piece) &&
+    Number.isInteger(v.block) &&
+    typeof v.top === 'number' &&
+    (v.fold === undefined || Number.isInteger(v.fold))
+  );
 }
 
 /** sessionStorage, looked up inside the callers' try: the getter itself throws where storage is blocked. */
@@ -108,7 +121,11 @@ export function anchorAt(article: Element, chapter: string, x: number, y: number
       element = child;
     }
   }
-  return { chapter, paragraph: section.id, piece, block, top: Math.round(element.getBoundingClientRect().top) };
+  const anchor: ScrollAnchor = { chapter, paragraph: section.id, piece, block, top: Math.round(element.getBoundingClientRect().top) };
+  const fold = hit.closest('details.sb-box-fold[open]');
+  const index = fold && element !== section ? [...element.querySelectorAll('details.sb-box-fold')].indexOf(fold) : -1;
+  if (index >= 0) anchor.fold = index;
+  return anchor;
 }
 
 /** The element an anchor names, once its piece is on the page. */
@@ -119,4 +136,11 @@ export function anchorElement(article: Element, anchor: ScrollAnchor): Element |
   const flow = section.querySelector('.paragraph-body')?.children[anchor.piece];
   if (!flow?.classList.contains('content-flow')) return null;
   return anchor.block < 0 ? flow : (flow.children[anchor.block] ?? null);
+}
+
+/** Opens the fold the reader was reading in when the anchor was saved, before the anchor is pinned. */
+export function reopenAnchorFold(element: Element, anchor: ScrollAnchor): void {
+  if (anchor.fold === undefined) return;
+  const fold = element.querySelectorAll<HTMLDetailsElement>('details.sb-box-fold')[anchor.fold];
+  if (fold) fold.open = true;
 }
