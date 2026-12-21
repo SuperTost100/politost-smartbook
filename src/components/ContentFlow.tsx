@@ -251,7 +251,7 @@ function BoxView({ block, ctx }: { block: BoxBlock; ctx: RenderContext }) {
   if (block.box === 'proof' && ctx.variant !== 'print') {
     return (
       <div className={className} data-box={block.box} data-tone={tone}>
-        <BoxFold fold="proof" title={block.title} blocks={block.blocks} ctx={ctx} />
+        <BoxFold fold="proof" title={block.title} blocks={block.blocks} ctx={inner} />
       </div>
     );
   }
