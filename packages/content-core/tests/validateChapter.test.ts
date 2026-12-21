@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildFormulaIndex, parseChapterMarkdown } from '../src/parser.ts';
 import { validateChapter, validateBundle } from '../src/validateChapter.ts';
+import { parseChapterFrontmatter } from '../src/chapterFrontmatter.ts';
 
 const VALID = `## p1 | One
 
@@ -174,6 +175,56 @@ See {{formula:9.9}}.
     assert.deepEqual(r.errors, ['Capitolo: asset mancante "assets/a.png"']);
   });
 
+  it('refuses a frontmatter that runs past paragraphs to a later --- rule', () => {
+    const raw = '---\nchapter: 1\ntitle: T\n---x\n\n## p1 | Uno\n\nTesto.\n\n---\n\n## p2 | Due\n\nAltro.\n';
+    const r = validateChapter(raw, 1, { profile: 'ship' });
+    assert.equal(r.valid, false);
+    assert.match(r.errors.join('\n'), /frontmatter non si chiude/);
+  });
+
+  it('reads only a newline as the start of a frontmatter line, as the parser does', () => {
+    for (const sep of ['\u2028', '\u2029']) {
+      const raw = `---\nchapter: 1\ntitle: T${sep}:::note\n---\n\n## p1 | Uno\n\nTesto.\n`;
+      const r = validateChapter(raw, 1, { profile: 'ship' });
+      assert.doesNotMatch(r.errors.join('\n'), /frontmatter non si chiude/, JSON.stringify(sep));
+    }
+  });
+
+  it('refuses a frontmatter that swallows a heading after U+2028 or U+2029, which the parser reads as a heading', () => {
+    for (const sep of ['\u2028', '\u2029']) {
+      const raw = `---\nchapter: 1\ntitle: T\n---x\n${sep}## p1 | Uno\n\nTesto.\n\n---\n\n## p2 | Due\n\nAltro.\n`;
+      const r = validateChapter(raw, 1, { profile: 'ship' });
+      assert.match(r.errors.join('\n'), /frontmatter non si chiude/, JSON.stringify(sep));
+    }
+  });
+
+  it('strips a frontmatter whose --- lines end in a non-breaking space', () => {
+    const raw = '---\u00a0\nchapter: 1\ntitle: T\n---\u00a0\n\n## p1 | Uno\n\nTesto.\n';
+    assert.equal(parseChapterMarkdown(raw, 1).paragraphs[0].content, 'Testo.');
+    assert.equal(parseChapterFrontmatter(raw).title, 'T');
+  });
+
+  it('rejects an image block without its closing :::', () => {
+    const raw = '## p1 | Uno\n\n:::image{src="assets/a.png" alt="A"}\n\nTesto.\n';
+    const r = validateChapter(raw, 1, { profile: 'ship' });
+    assert.deepEqual(r.errors, ['Capitolo, riga 3: blocco :::image non chiuso — scrivi ::: da solo sulla riga dopo la graffa']);
+  });
+
+  it('accepts an image closed on its own line or on the same line', () => {
+    for (const block of [':::image{src="assets/a.png" alt="A"}\n:::', ':::image{src="assets/a.png" alt="A"} :::']) {
+      const r = validateChapter(`## p1 | Uno\n\n${block}\n`, 1, { profile: 'ship' });
+      assert.deepEqual(r.errors, [], block);
+    }
+  });
+
+  it('rejects invalid LaTeX between \\( \\) and \\[ \\], as it does between dollars', () => {
+    for (const math of ['\\(\\frac{1}{\\)', '\\[\\frac{1}{\\]', '$\\frac{1}{$']) {
+      const r = validateChapter(`## p1 | Uno\n\nTesto ${math}.\n`, 1, { profile: 'ship' });
+      assert.equal(r.valid, false, math);
+      assert.match(r.errors[0], /LaTeX (inline|display) invalido/);
+    }
+  });
+
   it('accepts a hover to a formula in another chapter of the book', () => {
     const index = buildFormulaIndex([parseChapterMarkdown(VALID, 1)]);
     const r = validateChapter('## p1 | Due\n\nCome nella {{formula:1.1}}.\n', 2, {
@@ -286,6 +337,14 @@ This exercise has no closing fence at all
     );
     assert.equal(ide.valid, false);
     assert.ok(ide.errors.some((e) => e.includes('IdeSnippet')));
+  });
+
+  it('reports a chapter file named like an Object property as missing instead of throwing', () => {
+    for (const file of ['toString', 'constructor', '__proto__']) {
+      const r = validateBundle({ id: 'x', chapters: [{ id: 'c', number: 1, file }] }, {});
+      assert.equal(r.valid, false, file);
+      assert.ok(r.errors.includes(`File capitolo mancante: ${file}`), file);
+    }
   });
 
   it('rejects duplicate and non-integer chapter numbers', () => {
@@ -418,5 +477,22 @@ S
     assert.ok(notes[0].includes('chapter="9"'));
     assert.ok(notes[1].includes('{{formula:7.7}}'));
     assert.ok(notes[2].includes('LaTeX inline invalido'));
+  });
+
+  it('reads images in exercises and exams saved with Windows line endings', () => {
+    const image = ':::image{src="assets/a.png" alt="A"}\n:::';
+    const extras = (body: string) => `---\ntype: esercizi\n---\n\n${body}\n`.replace(/\n/g, '\r\n');
+    const check = (body: string) =>
+      validateBundle(
+        { id: 'demo-book', chapters: [{ file: 'a.md', number: 1 }] },
+        { 'a.md': VALID },
+        { 'assets/a.png': new Uint8Array(1) },
+        { eserciziRaw: extras(body), esamiRaw: extras(body).replace('esercizi', 'esami') },
+      ).errors.filter((e) => e.includes(':::image'));
+    assert.deepEqual(check(image), []);
+    assert.deepEqual(check(':::image{src="assets/a.png" alt="A"}\n\nTesto.'), [
+      'esercizi.md, riga 5: blocco :::image non chiuso — scrivi ::: da solo sulla riga dopo la graffa',
+      'esami.md, riga 5: blocco :::image non chiuso — scrivi ::: da solo sulla riga dopo la graffa',
+    ]);
   });
 });

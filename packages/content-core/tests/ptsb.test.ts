@@ -121,6 +121,34 @@ describe('safeUnzip', () => {
     assert.throws(() => safeUnzip(bytes), /numero di file/);
   });
 
+  it('rejects an entry whose bytes do not match its checksum', () => {
+    // Incompressible bytes, so the entry is a stored DEFLATE block longer than the 50 bytes the directory declares.
+    let seed = 1;
+    const data = Uint8Array.from({ length: 100 }, () => (seed = (seed * 1103515245 + 12345) >>> 0) >>> 24);
+    const bytes = zipSync({ 'assets/a.png': [data, { level: 6 }] });
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    view.setUint32(22, 50, true);
+    for (let i = bytes.length - 22; i >= 0; i--) {
+      if (view.getUint32(i, true) === 0x02014b50) view.setUint32(i + 24, 50, true);
+    }
+    assert.throws(() => safeUnzip(bytes), /corrott/);
+    assert.deepEqual(Object.keys(safeUnzip(zipSync({ 'assets/a.png': [data, { level: 6 }] }))), ['assets/a.png']);
+  });
+
+  it('matches checksums to names stored with or without the UTF-8 flag', () => {
+    const flagged = zipSync({ 'chapters/café.md': strToU8('x') });
+    assert.deepEqual(Object.keys(safeUnzip(flagged)), ['chapters/café.md']);
+    // Without bit 11 the name bytes are Latin-1, as fflate reads them.
+    const plain = flagged.slice();
+    const view = new DataView(plain.buffer);
+    for (let i = 0; i + 4 <= plain.length; i++) {
+      const sig = view.getUint32(i, true);
+      if (sig === 0x04034b50) view.setUint16(i + 6, view.getUint16(i + 6, true) & ~0x800, true);
+      if (sig === 0x02014b50) view.setUint16(i + 8, view.getUint16(i + 8, true) & ~0x800, true);
+    }
+    assert.deepEqual(Object.keys(safeUnzip(plain)), ['chapters/cafÃ©.md']);
+  });
+
   it('rejects path traversal', () => {
     assert.throws(() => safeUnzip(pack({ '../evil.md': 'x' })), /Percorso non consentito/);
   });
@@ -167,6 +195,24 @@ describe('packBook', () => {
 
   it('refuses a book the reader would refuse', () => {
     assert.throws(() => packBook(files({ 'smartbook.json': '{"id":"Bad Id"}' })), /ID smartbook non valido/);
+  });
+
+  it('refuses files the reader does not read, so notes in a book folder are not published', () => {
+    for (const path of ['notes/private-draft.txt', '.DS_Store', 'assets/notes.txt', 'chapters/02-bozza.md', 'README.md']) {
+      assert.throws(() => packBook(files({ [path]: 'x' })), new RegExp(`File non previsti nel libro: ${path.replace('.', '\\.')}`), path);
+    }
+  });
+
+  it('packs every file the reader reads', () => {
+    const extra = {
+      'esercizi.md': '---\ntype: esercizi\n---\n',
+      'esami.md': '---\ntype: esami\n---\n',
+      'ide.json': '[]',
+      'grafici.json': '[]',
+      'assets/fig.png': 'png',
+    };
+    const entries = safeUnzip(packBook(files(extra)).bytes, PTSB_ZIP_LIMITS);
+    assert.deepEqual(Object.keys(entries).sort(), ['assets/fig.png', 'chapters/01-uno.md', 'esami.md', 'esercizi.md', 'grafici.json', 'ide.json', 'ptsb.json', 'smartbook.json']);
   });
 
   it('refuses a package over the limits', () => {
