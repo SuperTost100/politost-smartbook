@@ -34,20 +34,85 @@ test.describe('Boxes in chapter text', () => {
     await expect(theorem.locator('.sb-box-label')).toHaveText('Teorema 1.2');
   });
 
-  test('the proof is open, and closes and opens again from the keyboard', async ({ page }) => {
-    const proof = page.locator('#teorema-1\\.2 details.sb-box-proof');
+  test('the proof is folded, and opens and closes again from the keyboard', async ({ page }) => {
+    const proof = page.locator('#teorema-1\\.2 details.sb-box-fold');
     const toggle = proof.locator('summary');
     const body = proof.getByText('Si usa la compattezza');
-    await expect(body).toBeVisible();
+    await expect(body).toBeHidden();
+    await expect(toggle).toContainText('Mostra');
 
     await toggle.focus();
     await expect(toggle).toHaveCSS('outline-style', 'solid');
     await page.keyboard.press('Enter');
-    await expect(body).toBeHidden();
-    await expect(toggle).toContainText('Mostra');
-    await page.keyboard.press('Space');
     await expect(body).toBeVisible();
     await expect(toggle).toContainText('Nascondi');
+    await page.keyboard.press('Space');
+    await expect(body).toBeHidden();
+  });
+
+  test('an example shows its statement and folds its solution; an example without the block shows whole', async ({ page }) => {
+    const solved = page.getByRole('group', { name: 'Esempio 1.2 un esempio svolto', exact: true });
+    await expect(solved.getByText('Si calcoli la velocità.')).toBeVisible();
+    const solution = solved.locator('details.sb-box-fold[data-fold="solution"]');
+    await expect(solution.locator('summary')).toHaveText(/^Svolgimento/);
+    await expect(solution.getByText('Si parte dalla definizione')).toBeHidden();
+    await solution.locator('summary').click();
+    await expect(solution.getByText('Si parte dalla definizione')).toBeVisible();
+
+    const old = page.getByRole('group', { name: 'Esempio 1.1', exact: true });
+    await expect(old.getByText('Un esempio.')).toBeVisible();
+    await expect(old.locator('details')).toHaveCount(0);
+  });
+
+  test('"Apri tutto" opens every fold of its section and "Chiudi tutto" closes them, without changing the setting', async ({ page }) => {
+    const section = page.locator('#p2');
+    const folds = section.locator('details.sb-box-fold');
+    await expect(folds).toHaveCount(2);
+    await expect(page.getByRole('button', { name: 'Apri tutto' })).toHaveCount(2);
+    const button = section.getByRole('button', { name: 'Apri tutto' });
+    await button.focus();
+    await page.keyboard.press('Enter');
+    for (const fold of await folds.all()) await expect(fold).toHaveAttribute('open', '');
+    await expect(section.getByRole('button', { name: 'Chiudi tutto' })).toBeFocused();
+    // The other section is left as it was.
+    await expect(page.locator('#p1 details.sb-box-fold').first()).not.toHaveAttribute('open', '');
+    // One closed by hand turns the button back to "Apri tutto".
+    await folds.first().locator('summary').click();
+    await expect(section.getByRole('button', { name: 'Apri tutto' })).toBeVisible();
+    await section.getByRole('button', { name: 'Apri tutto' }).click();
+    await section.getByRole('button', { name: 'Chiudi tutto' }).click();
+    for (const fold of await folds.all()) await expect(fold).not.toHaveAttribute('open', '');
+    await expect(page.getByRole('button', { name: 'Dimostrazioni e svolgimenti aperti' })).toHaveAttribute('aria-pressed', 'false');
+    const box = await section.getByRole('button', { name: 'Apri tutto' }).boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+  });
+
+  test('the setting "Aperti" opens the section at once and is remembered after a reload', async ({ page }) => {
+    const setting = page.getByRole('button', { name: 'Dimostrazioni e svolgimenti aperti' });
+    const folds = page.locator('details.sb-box-fold');
+    await setting.click();
+    await expect(setting).toHaveAttribute('aria-pressed', 'true');
+    for (const fold of await folds.all()) await expect(fold).toHaveAttribute('open', '');
+    await expect(page.getByRole('button', { name: 'Chiudi tutto' })).toHaveCount(2);
+
+    await page.reload();
+    await expect(folds.first()).toBeAttached();
+    for (const fold of await folds.all()) await expect(fold).toHaveAttribute('open', '');
+    await setting.click();
+    await expect(setting).toHaveAttribute('aria-pressed', 'false');
+    for (const fold of await folds.all()) await expect(fold).not.toHaveAttribute('open', '');
+  });
+
+  test('a link to a formula inside a folded solution opens the solution and lands on the formula', async ({ page }) => {
+    // From the formula sheet, inside the app: the browser's own fragment scroll never runs.
+    await page.goto(`/libro/${BOXES_BOOK.id}/formulario`);
+    await page.locator('a.sb-fcard-link[href$="#formula-1.3"]').click();
+    const formula = page.locator('#formula-1\\.3');
+    await expect(formula).toBeVisible();
+    await expect(page.locator('details.sb-box-fold[data-fold="solution"]')).toHaveAttribute('open', '');
+    await expect(formula).toBeInViewport();
+    // The other folds stay as they were.
+    await expect(page.locator('#teorema-1\\.2 details.sb-box-fold')).not.toHaveAttribute('open', '');
   });
 
   test('on a phone a wide formula in a box scrolls inside the box, numbered or in a proof, with a Tab stop', async ({ page }) => {
@@ -56,9 +121,10 @@ test.describe('Boxes in chapter text', () => {
     const formulas = [
       page.locator('#teorema-1\\.4 .sb-box-body [data-wide]'),
       page.locator('#teorema-1\\.5 .sb-box-main [data-wide]'),
-      page.locator('#teorema-1\\.5 .sb-box-proof [data-wide]'),
+      page.locator('#teorema-1\\.5 .sb-box-fold [data-wide]'),
     ];
-    const proof = page.locator('#teorema-1\\.5 details.sb-box-proof');
+    const proof = page.locator('#teorema-1\\.5 details.sb-box-fold');
+    await proof.locator('summary').click();
     const check = async () => {
       for (const formula of formulas) {
         await formula.scrollIntoViewIfNeeded();
@@ -138,8 +204,12 @@ test.describe('Boxes in print', () => {
     await expect(page.getByRole('button', { name: 'Stampa o salva PDF' })).toBeEnabled({ timeout: 30_000 });
     const sheet = page.locator('.print-sheet');
     await expect(sheet.locator('.sb-box--tinted[data-box="definition"] .sb-box-label')).toHaveText('Definizione 1.1');
-    await expect(sheet.locator('#teorema-1\\.2 .sb-box-proof')).toContainText('Si usa la compattezza');
+    await expect(sheet.locator('#teorema-1\\.2 .sb-box-fold')).toContainText('Si usa la compattezza');
     await expect(sheet.locator('details, summary')).toHaveCount(0);
+    const solution = sheet.locator('#esempio-1\\.2 .sb-box-fold[data-fold="solution"]');
+    await expect(solution.locator('.sb-box-label')).toHaveText('Svolgimento');
+    await expect(solution).toContainText('Si parte dalla definizione');
+    await expect(sheet.getByRole('button', { name: /Apri tutto|Chiudi tutto/ })).toHaveCount(0);
     // The label row stays with the first lines.
     await expect(sheet.locator('.sb-box-head').first()).toHaveCSS('break-after', 'avoid');
 

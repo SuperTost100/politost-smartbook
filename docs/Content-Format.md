@@ -118,12 +118,30 @@ How the reader draws them:
 |-------|------|------------|
 | `definition` | Terracotta tinted box | `definizione-<id>` |
 | `theorem`, any `kind` | Slate tinted box | `teorema-<id>` |
-| `proof` | Under its theorem, open, with a control that closes it; on its own with a line on the left | none |
-| `example` | Line on the left | `esempio-<id>` |
+| `proof` | Folded under its theorem, or on its own with a line on the left; its row opens it | none |
+| `example` | Line on the left; a `:::solution` block at its end is folded under it as "Svolgimento" | `esempio-<id>` |
 | `mistake` | Red line on the left | `errore-<id>` |
 | `remark` | Line on the left | `osservazione-<id>` |
 
-A formula inside a box whose label repeats the box title shows no label there. In print, proofs are always open and the tints are light, with a rule on the left and the label word telling the kinds apart in black and white. Text inside an exercise, hint or solution draws any box with the line only.
+### Worked solutions of examples (format 1.5)
+
+```markdown
+:::example{id="1.3" title="blocco sul piano scabro"}
+Statement…
+
+:::solution
+Worked solution…
+:::
+:::
+```
+
+The `:::solution` block comes last in the example, bare and at most once. The reader shows the statement and folds the solution under a row labelled "Svolgimento". An example without the block is shown whole, as before. A book that uses it declares `"specVersion": "1.5"`. A reader that only knows format 1.4 shows the lines `:::solution` and `:::` as text inside the example and loses no text.
+
+### Folded proofs and solutions
+
+When a chapter opens, proofs and worked solutions are folded, and definitions, theorems, examples, mistakes and remarks stay open. The reader's setting "Dimostrazioni e svolgimenti" (the button next to the theme toggle, stored as `politost-folds`) makes them open instead; changing it applies to the open chapter at once. Each section with something to fold has an "Apri tutto" / "Chiudi tutto" button under its heading, which acts on that section only and leaves the setting alone. A link or a landing on something inside a folded part opens it, and find in page opens one at a match.
+
+A formula inside a box whose label repeats the box title shows no label there. In print, proofs and solutions are always open and the tints are light, with a rule on the left and the label word telling the kinds apart in black and white. Text inside an exercise, hint or solution draws any box with the line only.
 
 ## Exercises (`esercizi.md` / `esami.md`)
 

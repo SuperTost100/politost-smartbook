@@ -1,4 +1,4 @@
-import { Fragment, memo, useId, useMemo, useRef } from 'react';
+import { Fragment, memo, useId, useLayoutEffect, useMemo, useRef } from 'react';
 import { ChevronDown, Landmark, ListChecks, MessageSquareText, Pencil, Tag, TriangleAlert } from 'lucide-react';
 import type { FormulaRef } from '../types/smartbook';
 import type { BoxBlock, BoxName, ContentBlock, InlineSegment } from '../lib/renderContent';
@@ -10,6 +10,7 @@ import { glueMathPunctuation } from '../lib/mathGlue';
 import { useScrollableMath } from '../hooks/useScrollableMath';
 import { printFormulaHtml, usePrintMathml, type PrintMathml } from '../print/formulaMode';
 import { useMathTrusted } from '../context/MathTrustContext';
+import { useFoldCommand } from '../context/FoldContext';
 import { FormulaRef as FormulaRefChip } from './ds/FormulaRef';
 import { Formula } from './ds/Formula';
 import { Figure } from './ds/Figure';
@@ -142,20 +143,21 @@ const BOX_ICONS: Record<BoxName, typeof Tag> = {
 };
 
 /** "Teorema 1.2 · di Weierstrass": icon, word and number in the interface sans, then the name in italic serif. */
-function BoxLabel({ block, title, labelId, ctx }: {
-  block: Pick<BoxBlock, 'box' | 'kind' | 'id'>;
+function BoxLabel({ Icon, word, id, title, labelId, ctx }: {
+  Icon: typeof Tag;
+  word: string;
+  id?: string;
   title?: InlineSegment[];
   labelId?: string;
   ctx: RenderContext;
 }) {
-  const Icon = BOX_ICONS[block.box];
   // The spaces between the spans are text, so the accessible name reads "Teorema 1.2 di Weierstrass".
   return (
     <div className="sb-box-head" id={labelId}>
       <span className="sb-box-label">
         <Icon className="sb-box-icon" size={15} strokeWidth={1.75} aria-hidden />
-        {boxWord(block)}
-        {block.id && <> <span className="sb-box-num">{block.id}</span></>}
+        {word}
+        {id && <> <span className="sb-box-num">{id}</span></>}
       </span>
       {title && title.length > 0 && (
         <>
@@ -167,41 +169,57 @@ function BoxLabel({ block, title, labelId, ctx }: {
   );
 }
 
+/** The two parts the reader can fold: a proof and the worked solution of an example. */
+const FOLD_WORDS = { proof: 'Dimostrazione', solution: 'Svolgimento' } as const;
+
 /**
- * A proof under its theorem. On screen it is a <details>, open at first: the browser keeps it open
- * or closed, so it needs no state, and find in page opens a closed one at a match. Print has no
- * control and every proof open.
+ * A proof, or the solution of an example, under its box. On screen it is a <details>: the browser
+ * keeps it open or closed, so it needs no state, and find in page opens a closed one at a match. It
+ * starts as the section's fold command says (useFoldCommand) and follows each new command. Print
+ * has no control and every part open.
  */
-function BoxProofView({ proof, ctx }: { proof: NonNullable<BoxBlock['proof']>; ctx: RenderContext }) {
+function BoxFold({ fold, title, blocks, ctx }: {
+  fold: keyof typeof FOLD_WORDS;
+  title?: InlineSegment[];
+  blocks: ContentBlock[];
+  ctx: RenderContext;
+}) {
   const isPrint = ctx.variant === 'print';
-  const short = isPrint && boxIsShort(proof.blocks);
+  const { open, seq } = useFoldCommand();
+  const ref = useRef<HTMLDetailsElement>(null);
+  // `open` below sets a new fold; a new command also reaches the folds the reader toggled by hand.
+  useLayoutEffect(() => {
+    if (ref.current) ref.current.open = open;
+  }, [open, seq]);
+  const word = FOLD_WORDS[fold];
   const body = (
-    <div className="sb-box-proof-body">
-      <Blocks blocks={proof.blocks} ctx={ctx} />
+    <div className="sb-box-fold-body">
+      <Blocks blocks={blocks} ctx={ctx} />
     </div>
   );
   if (isPrint) {
+    const short = boxIsShort(blocks);
     return (
-      <div className={`sb-box-proof${short ? ' is-short' : ''}`}>
-        <BoxLabel block={{ box: 'proof' }} title={proof.title} ctx={ctx} />
+      <div className={`sb-box-fold${short ? ' is-short' : ''}`} data-fold={fold}>
+        <BoxLabel Icon={ListChecks} word={word} title={title} ctx={ctx} />
         {body}
       </div>
     );
   }
   return (
-    <details className="sb-box-proof" open>
-      <summary className="sb-box-proof-toggle">
+    <details ref={ref} className="sb-box-fold" data-fold={fold} open={open}>
+      <summary className="sb-box-fold-toggle">
         <ListChecks className="sb-box-icon" size={15} strokeWidth={1.75} aria-hidden />
-        <span className="sb-box-word">Dimostrazione</span>
-        {proof.title && proof.title.length > 0 && (
+        <span className="sb-box-word">{word}</span>
+        {title && title.length > 0 && (
           <>
-            {' '}<span className="sb-box-proof-qual"><InlineFlow segments={proof.title} ctx={ctx} /></span>
+            {' '}<span className="sb-box-fold-qual"><InlineFlow segments={title} ctx={ctx} /></span>
           </>
         )}
         {/* The state is announced with the summary; this only shows it. */}
-        <span className="sb-box-proof-act" aria-hidden="true">
-          <span className="sb-box-proof-act-open">Nascondi</span>
-          <span className="sb-box-proof-act-closed">Mostra</span>
+        <span className="sb-box-fold-act" aria-hidden="true">
+          <span className="sb-box-fold-act-open">Nascondi</span>
+          <span className="sb-box-fold-act-closed">Mostra</span>
         </span>
         <ChevronDown className="sb-box-chev" size={16} strokeWidth={1.75} aria-hidden />
       </summary>
@@ -227,8 +245,16 @@ function BoxView({ block, ctx }: { block: BoxBlock; ctx: RenderContext }) {
     'sb-box',
     tinted ? 'sb-box--tinted' : 'sb-box--line',
     ctx.boxStyle === 'flat' && 'sb-box--flat',
-    block.proof && 'has-proof',
+    (block.proof || block.solution) && 'has-fold',
   ].filter(Boolean).join(' ');
+  // A proof on its own is a fold with nothing above it: its row names it, as under a theorem.
+  if (block.box === 'proof' && ctx.variant !== 'print') {
+    return (
+      <div className={className} data-box={block.box} data-tone={tone}>
+        <BoxFold fold="proof" title={block.title} blocks={block.blocks} ctx={ctx} />
+      </div>
+    );
+  }
   return (
     <div
       className={className}
@@ -240,12 +266,13 @@ function BoxView({ block, ctx }: { block: BoxBlock; ctx: RenderContext }) {
       aria-labelledby={labelId}
     >
       <div className={`sb-box-main${short ? ' is-short' : ''}`}>
-        <BoxLabel block={block} title={block.title} labelId={labelId} ctx={inner} />
+        <BoxLabel Icon={BOX_ICONS[block.box]} word={boxWord(block)} id={block.id} title={block.title} labelId={labelId} ctx={inner} />
         <div className="sb-box-body">
           <Blocks blocks={block.blocks} ctx={inner} />
         </div>
       </div>
-      {block.proof && <BoxProofView proof={block.proof} ctx={ctx} />}
+      {block.proof && <BoxFold fold="proof" title={block.proof.title} blocks={block.proof.blocks} ctx={ctx} />}
+      {block.solution && <BoxFold fold="solution" blocks={block.solution.blocks} ctx={inner} />}
     </div>
   );
 }

@@ -337,7 +337,7 @@
 }
 
 .print-sheet .sb-box > .sb-box-main,
-.print-sheet .sb-box > .sb-box-proof {
+.print-sheet .sb-box > .sb-box-fold {
   padding-left: 0.8rem;
   border-left: 1pt solid var(--box-rule);
 }
@@ -354,12 +354,12 @@
   background: var(--box-soft);
 }
 
-/* A proof under its theorem continues the frame, without the tint. */
-.print-sheet .sb-box--tinted.has-proof > .sb-box-main {
+/* A proof under its theorem, or a solution under its example, continues the frame, without the tint. */
+.print-sheet .sb-box--tinted.has-fold > .sb-box-main {
   border-bottom-right-radius: 0;
 }
 
-.print-sheet .sb-box--tinted > .sb-box-proof {
+.print-sheet .sb-box--tinted > .sb-box-fold {
   padding: 0.45rem 0.8rem 0.6rem;
   border: 1px solid var(--print-border);
   border-top: 0;
@@ -367,7 +367,7 @@
   border-radius: 0 0 var(--print-radius) 0;
 }
 
-.print-sheet .sb-box--line > .sb-box-proof {
+.print-sheet .sb-box--line > .sb-box-fold {
   margin-top: 0.6rem;
   border-left-style: dashed;
 }
@@ -390,7 +390,7 @@
   white-space: nowrap;
 }
 
-.print-sheet .sb-box-proof .sb-box-label {
+.print-sheet .sb-box-fold .sb-box-label {
   color: var(--print-ink-muted);
 }
 
@@ -411,17 +411,17 @@
   font-style: italic;
 }
 
-.print-sheet .sb-box-proof-body {
+.print-sheet .sb-box-fold-body {
   padding: 0;
 }
 
 .print-sheet .sb-box-body > :last-child,
-.print-sheet .sb-box-proof-body > :last-child {
+.print-sheet .sb-box-fold-body > :last-child {
   margin-bottom: 0;
 }
 
 .print-sheet .sb-box-main.is-short,
-.print-sheet .sb-box-proof.is-short {
+.print-sheet .sb-box-fold.is-short {
   break-inside: avoid;
 }
 

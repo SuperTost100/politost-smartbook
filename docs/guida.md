@@ -72,9 +72,11 @@ I libri pubblici della libreria non hanno bisogno di account.
 
 <!-- /platform -->
 
-## Tema, cookie e installazione
+## Tema, dimostrazioni, cookie e installazione
 
-Il pulsante del tema passa da chiaro a scuro e la scelta resta su quel browser. Finché non lo usi, il reader segue il tema del sistema. Cosa salviamo nel browser è nella [cookie policy](/cookie).
+Il pulsante del tema passa da chiaro a scuro e la scelta resta su quel browser. Finché non lo usi, il reader segue il tema del sistema.
+
+Quando apri un capitolo, le dimostrazioni e gli svolgimenti degli esempi sono chiusi: si apre ciascuno dalla sua riga «Mostra», oppure tutti quelli di una sezione con «Apri tutto», sotto il titolo della sezione. Il pulsante «Dimostrazioni e svolgimenti», accanto a quello del tema, li fa trovare già aperti e la scelta resta su quel browser. Cosa salviamo nel browser è nella [cookie policy](/cookie).
 
 Sul telefono può comparire l'invito a installare il reader come app. Se lo chiudi, non torna per 14 giorni. Su iPhone l'installazione passa da Condividi e poi «Aggiungi a Home».
 

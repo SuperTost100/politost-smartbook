@@ -139,7 +139,7 @@ export const WIDE_BOOK: TestBook = {
 export const BOXES_BOOK: TestBook = {
   id: 'riquadri',
   title: 'Riquadri',
-  specVersion: '1.3',
+  specVersion: '1.5',
   chapters: [
     {
       id: 'riquadri',
@@ -162,6 +162,12 @@ export const BOXES_BOOK: TestBook = {
         ':::theorem{id="1.5" title="una somma numerata"}', 'La somma vale', '',
         ':::formula{id="1.2" label="Somma lunga"}', `$$T = ${WIDE}$$`, ':::', ':::', '',
         ':::proof', 'Si raccolgono i termini:', '', `$$T = ${WIDE}$$`, ':::', '',
+        '## p2 | Esempi svolti', '',
+        ':::example{id="1.2" title="un esempio svolto"}', 'Si calcoli la velocità.', '',
+        ':::solution', 'Si parte dalla definizione:', '',
+        ':::formula{id="1.3" label="Velocità"}', '$$v = \\frac{s}{t}$$', ':::', '',
+        'e si sostituisce.', ':::', ':::', '',
+        ':::proof{title="per assurdo"}', 'Una dimostrazione da sola.', ':::', '',
       ].join('\n'),
     },
   ],
