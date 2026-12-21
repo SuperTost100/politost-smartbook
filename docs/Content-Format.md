@@ -135,11 +135,13 @@ Worked solution…
 :::
 ```
 
-The `:::solution` block comes last in the example, bare and at most once. The reader shows the statement and folds the solution under a row labelled "Svolgimento". An example without the block is shown whole, as before. A book that uses it declares `"specVersion": "1.5"`. A reader that only knows format 1.4 shows the lines `:::solution` and `:::` as text inside the example and loses no text.
+The `:::solution` block comes last in the example, after a statement, at most once, with both its fence lines bare. The reader shows the statement and folds the solution under a row labelled "Svolgimento". An example without the block is shown whole, as before. A book that uses it declares `"specVersion": "1.5"`.
+
+A reader with content-core 0.8.0 or older (format 1.4) treats such a book in two ways. Chapter text it reads directly, as in a book built into the reader, shows the example whole, with the lines `:::solution` and `:::` as text and no text lost. A `.ptsb` package is refused whole, with `Riga N: :::solution non ammesso dentro :::example`. So a book that uses the block is published only after this reader (content-core 0.9.0) is out.
 
 ### Folded proofs and solutions
 
-When a chapter opens, proofs and worked solutions are folded, and definitions, theorems, examples, mistakes and remarks stay open. The reader's setting "Dimostrazioni e svolgimenti" (the button next to the theme toggle, stored as `politost-folds`) makes them open instead; changing it applies to the open chapter at once. Each section with something to fold has an "Apri tutto" / "Chiudi tutto" button under its heading, which acts on that section only and leaves the setting alone. A link or a landing on something inside a folded part opens it, and find in page opens one at a match.
+When a chapter opens, proofs and worked solutions are folded, and definitions, theorems, examples, mistakes and remarks stay open. The reader's setting "Dimostrazioni e svolgimenti" (the button next to the theme toggle, stored as `politost-folds`) makes them open instead; changing it applies to the open chapter at once. Each section with something to fold has an "Apri tutto" / "Chiudi tutto" button under its heading, which acts on that section only and leaves the setting alone. A link or a landing on something inside a folded part opens it. In Chrome and Edge, find in page also opens one at a match.
 
 A formula inside a box whose label repeats the box title shows no label there. In print, proofs and solutions are always open and the tints are light, with a rule on the left and the label word telling the kinds apart in black and white. Text inside an exercise, hint or solution draws any box with the line only.
 
