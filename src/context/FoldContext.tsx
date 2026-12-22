@@ -1,5 +1,6 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { readStored, writeStored } from '../lib/webStorage';
+import { keepPlaceWhile } from '../lib/keepPlace';
 import { foldsOpenFrom, type FoldCommand } from '../lib/folds';
 
 const STORAGE_KEY = 'politost-folds';
@@ -20,6 +21,15 @@ export function FoldSettingProvider({ children }: { children: ReactNode }) {
     writeStored(STORAGE_KEY, open ? 'open' : 'closed');
     setOpen(open);
   };
+
+  // Changed in another tab: this one follows, with its text where the reader left it.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === STORAGE_KEY || e.key === null) keepPlaceWhile(() => setOpen(foldsOpenFrom(readStored(STORAGE_KEY))));
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
 
   return <FoldSettingContext.Provider value={{ foldsOpen, setFoldsOpen }}>{children}</FoldSettingContext.Provider>;
 }

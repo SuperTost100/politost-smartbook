@@ -180,9 +180,8 @@ a.sb-btn { color: var(--ink); }
 .sb-prose { max-width: 76ch; font: 400 19px/32px var(--font-serif); font-optical-sizing: auto; color: var(--ink); }
 .sb-prose p, .sb-prose .content-paragraph { margin: 0 0 var(--space-5); hyphens: auto; }
 .sb-prose strong { font-weight: 650; }
-.sb-prose a, .sb-link { color: var(--link); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
-.sb-prose a:hover, .sb-link:hover { text-decoration-thickness: 2px; }
-button.sb-link, .smartbook-ref.sb-link { display: inline; padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
+.sb-prose a { color: var(--link); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.sb-prose a:hover { text-decoration-thickness: 2px; }
 .sb-prose ul, .sb-prose ol { margin: 0 0 var(--space-5); padding-left: var(--space-6); }
 .sb-prose li { margin-bottom: var(--space-1); }
 .sb-prose li::marker { color: var(--ink-subtle); }

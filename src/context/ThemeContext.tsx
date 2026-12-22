@@ -26,6 +26,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
+  // Changed in another tab: this one follows.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === STORAGE_KEY || e.key === null) setTheme(initialTheme());
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
   // A preference the reader asked for: storing it needs no consent (no banner).
   const toggleTheme = () => {
     const next = theme === 'light' ? 'dark' : 'light';

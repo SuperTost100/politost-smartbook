@@ -106,9 +106,15 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 
       await expect.poll(() => savedParagraph(page)).toBe(before);
       const atBottom = () => page.evaluate(() => Math.abs(document.documentElement.scrollHeight - window.innerHeight - window.scrollY) <= 1);
       await expect.poll(atBottom).toBe(true);
+      // Playwright scrolls the page when it has to retry a click, so the page holds still first.
+      await expect.poll(() => page.evaluate(async () => {
+        const height = document.documentElement.scrollHeight;
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        return document.documentElement.scrollHeight === height;
+      })).toBe(true);
 
       // An in-text link to the next paragraph of the same chapter: the page stays at the bottom.
-      await page.getByRole('button', { name: 'paragrafo finale' }).click();
+      await page.getByRole('link', { name: 'paragrafo finale' }).click();
       await expect(page).toHaveURL(new RegExp(`#${last}$`));
       expect(await atBottom()).toBe(true);
       await expect.poll(() => savedParagraph(page)).toBe(last);

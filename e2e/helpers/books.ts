@@ -66,8 +66,9 @@ export async function openTestBook(page: Page, book: TestBook): Promise<void> {
       sha256: createHash('sha256').update(pkg).digest('hex'),
     }],
   };
-  await page.route(`${BOOKS_URL}/catalog.json`, (route) => route.fulfill({ json: catalog }));
-  await page.route(`${BOOKS_URL}/books/**`, (route) =>
+  // On the context, so a second tab finds the book too.
+  await page.context().route(`${BOOKS_URL}/catalog.json`, (route) => route.fulfill({ json: catalog }));
+  await page.context().route(`${BOOKS_URL}/books/**`, (route) =>
     route.fulfill({ body: Buffer.from(pkg), contentType: 'application/octet-stream' }));
   await page.goto('/');
   await page.getByRole('link', { name: `Apri ${book.title}` }).click();

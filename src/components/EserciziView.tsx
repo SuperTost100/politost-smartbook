@@ -10,7 +10,7 @@ import { DifficultyFilter } from './ds/DifficultyFilter';
 import { ChapterPicker } from './ds/ChapterPicker';
 import { useIndexDrawer } from './shell/indexDrawer';
 import { preprocessContent } from '../lib/parser';
-import { useRefClick } from '../hooks/useRefClick';
+import { refPath } from '../lib/chapterNav';
 import { useProgressiveCount } from '../hooks/useProgressiveCount';
 import { cachedContentBlocks } from '../lib/contentBlocksCache';
 import { useMathTrusted } from '../context/MathTrustContext';
@@ -60,13 +60,13 @@ interface ExerciseItemProps {
   showChapter: boolean;
   formulaIndex?: Map<string, FormulaRef>;
   resolveAsset?: (src: string) => string | undefined;
-  onRefClick: (e: React.MouseEvent) => void;
+  refHref: (ref: string) => string | undefined;
 }
 
 /** One card; memoized so opening the drawer or changing the header does not re-render every card. */
-const ExerciseItem = memo(function ExerciseItem({ exercise: ex, showChapter, formulaIndex, resolveAsset, onRefClick }: ExerciseItemProps) {
+const ExerciseItem = memo(function ExerciseItem({ exercise: ex, showChapter, formulaIndex, resolveAsset, refHref }: ExerciseItemProps) {
   const flow = (text: string) => (
-    <ContentFlow content={preprocessContent(text)} formulaIndex={formulaIndex} resolveAsset={resolveAsset} onRefClick={onRefClick} />
+    <ContentFlow content={preprocessContent(text)} formulaIndex={formulaIndex} resolveAsset={resolveAsset} refHref={refHref} />
   );
   return (
     <ExerciseCard
@@ -102,7 +102,7 @@ export function EserciziView({
   const location = useLocation();
   const navigate = useNavigate();
   const drawer = useIndexDrawer();
-  const onRefClick = useRefClick(bookId, chapters);
+  const refHref = useCallback((ref: string) => refPath(bookId, chapters, ref), [bookId, chapters]);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const filterRef = useRef<HTMLDivElement>(null);
   const basePath = sectionPath(bookId, section);
@@ -136,7 +136,7 @@ export function EserciziView({
       showChapter={showChapter}
       formulaIndex={formulaIndex}
       resolveAsset={resolveAsset}
-      onRefClick={onRefClick}
+      refHref={refHref}
     />
   );
 
