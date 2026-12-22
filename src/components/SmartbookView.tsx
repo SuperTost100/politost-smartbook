@@ -160,9 +160,6 @@ export function SmartbookView({ bookId, chapter, allChapters, resolveAsset, prac
     if (!article) return;
     let readerMoved = !restore;
     history.scrollRestoration = restore ? 'manual' : 'auto';
-    const onInput = (event: Event) => {
-      if (scrollsThePage(event)) readerMoved = true;
-    };
     const save = (): boolean | undefined => {
       if (!readerMoved) return undefined;
       const box = article.getBoundingClientRect();
@@ -175,6 +172,12 @@ export function SmartbookView({ bookId, chapter, allChapters, resolveAsset, prac
     const saveCurrent = () => {
       const saved = save();
       if (saved !== undefined) history.scrollRestoration = saved ? 'manual' : 'auto';
+    };
+    const onInput = (event: Event) => {
+      if (scrollsThePage(event)) readerMoved = true;
+      // The save after a landing can run while the text there is still filling in and find no anchor, and
+      // no scroll follows. The press on a link comes before the page is left, so it saves the place in time.
+      if (event.type === 'pointerdown' || event.type === 'keydown') saveCurrent();
     };
     let timer: ReturnType<typeof setTimeout> | undefined;
     const onScroll = () => {
