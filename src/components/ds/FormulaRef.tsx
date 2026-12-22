@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react';
-import type { KeyboardEvent } from 'react';
+import type { FocusEvent, KeyboardEvent, MouseEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Popover } from 'antd';
 import type { FormulaRef as FormulaRefData } from '../../types/smartbook';
 import { formulaHtml } from '../../lib/formulaHtmlCache';
 import { useMathTrusted } from '../../context/MathTrustContext';
 import { formulaSheetPath } from '../../lib/sectionRoutes';
+import { useScrollableMath } from '../../hooks/useScrollableMath';
 
 interface FormulaRefProps {
   formulaId: string;
@@ -14,14 +15,15 @@ interface FormulaRefProps {
 
 /**
  * Inline reference "(2.1)" that previews the formula on hover, focus or tap.
- * From the keyboard, Enter on the chip moves focus to "Apri nel formulario", and Escape or Tab there returns to the chip.
+ * From the keyboard, Enter on the chip moves focus into the popup: to the formula when it scrolls, or to
+ * "Apri nel formulario". Tab goes through them and back to the chip, and Escape goes back at once.
  */
 export function FormulaRef({ formulaId, formulas }: FormulaRefProps) {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   const { bookId } = useParams<{ bookId: string }>();
   const chipRef = useRef<HTMLButtonElement>(null);
-  const actionRef = useRef<HTMLButtonElement>(null);
+  const popupRef = useRef<HTMLDivElement>(null);
   // Set while focus moves from the chip into the popup, so the focus trigger's blur does not close it.
   const enteringPopup = useRef(false);
   const formula = formulas.get(formulaId);
@@ -29,23 +31,30 @@ export function FormulaRef({ formulaId, formulas }: FormulaRefProps) {
   if (!formula) return <span className="formula-missing">({formulaId})</span>;
 
   const onOpenChange = (next: boolean) => {
-    if (!next && (enteringPopup.current || actionRef.current === document.activeElement)) return;
+    if (!next && (enteringPopup.current || popupRef.current?.contains(document.activeElement))) return;
     setOpen(next);
   };
 
   const onChipClick = () => {
-    if (!open || !actionRef.current) {
+    const first = tabStops(popupRef.current)[0];
+    if (!open || !first) {
       setOpen(true);
       return;
     }
     enteringPopup.current = true;
-    actionRef.current.focus();
+    first.focus();
     enteringPopup.current = false;
   };
 
-  const onActionKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
+  const onPopupKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== 'Escape' && e.key !== 'Tab') return;
     e.preventDefault();
+    const stops = tabStops(popupRef.current);
+    const next = stops[stops.indexOf(e.target as HTMLElement) + (e.shiftKey ? -1 : 1)];
+    if (e.key === 'Tab' && next) {
+      next.focus();
+      return;
+    }
     setOpen(false);
     chipRef.current?.focus();
   };
@@ -56,10 +65,15 @@ export function FormulaRef({ formulaId, formulas }: FormulaRefProps) {
     <FormulaPreview
       formula={formula}
       bookId={bookId}
-      actionRef={actionRef}
-      onActionKeyDown={onActionKeyDown}
-      onActionBlur={(e) => {
-        if (e.relatedTarget !== chipRef.current) setOpen(false);
+      popupRef={popupRef}
+      onKeyDown={onPopupKeyDown}
+      onBlur={(e) => {
+        if (e.relatedTarget !== chipRef.current && !e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+      }}
+      // A press on the card would take the focus away, and losing it closes the popover under the finger.
+      onMouseDown={(e) => {
+        const focused = document.activeElement;
+        if (focused === chipRef.current || e.currentTarget.contains(focused)) e.preventDefault();
       }}
       onOpen={(href) => navigate(href)}
     />
@@ -83,37 +97,43 @@ export function FormulaRef({ formulaId, formulas }: FormulaRefProps) {
   );
 }
 
+/** What Tab stops at in the popup: a formula that scrolls, and "Apri nel formulario". */
+function tabStops(popup: HTMLElement | null): HTMLElement[] {
+  return popup ? [...popup.querySelectorAll<HTMLElement>('[data-wide], button')] : [];
+}
+
 interface FormulaPreviewProps {
   formula: FormulaRefData;
   bookId?: string;
-  actionRef: React.RefObject<HTMLButtonElement | null>;
-  onActionKeyDown: (e: KeyboardEvent<HTMLButtonElement>) => void;
-  onActionBlur: (e: React.FocusEvent<HTMLButtonElement>) => void;
+  popupRef: React.RefObject<HTMLDivElement | null>;
+  onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => void;
+  onBlur: (e: FocusEvent<HTMLDivElement>) => void;
+  onMouseDown: (e: MouseEvent<HTMLDivElement>) => void;
   onOpen: (href: string) => void;
 }
 
-function FormulaPreview({ formula, bookId, actionRef, onActionKeyDown, onActionBlur, onOpen }: FormulaPreviewProps) {
+function FormulaPreview({ formula, bookId, popupRef, onKeyDown, onBlur, onMouseDown, onOpen }: FormulaPreviewProps) {
   const mathTrusted = useMathTrusted();
+  useScrollableMath(popupRef, true);
   return (
-    <div className="sb-fref-pop">
+    <div ref={popupRef} className="sb-fref-pop" onKeyDown={onKeyDown} onBlur={onBlur} onMouseDown={onMouseDown}>
       <div className="sb-fref-pop-head">
         <b>({formula.id})</b>
         <span>{formula.label}</span>
       </div>
       <div
         className="sb-fref-pop-math"
+        data-formula-id={formula.id}
+        data-formula-label={formula.label}
         dangerouslySetInnerHTML={{ __html: formulaHtml(formula.latex, mathTrusted) }}
       />
       {bookId && (
         <div className="sb-fref-pop-foot">
           <button
-            ref={actionRef}
             type="button"
             className="sb-btn sb-btn-ghost sb-btn-sm"
             // A tap would move focus off the chip, and the focus trigger would close the popover before the click.
             onMouseDown={(e) => e.preventDefault()}
-            onKeyDown={onActionKeyDown}
-            onBlur={onActionBlur}
             onClick={() => onOpen(formulaSheetPath(bookId, formula.id))}
           >
             Apri nel formulario

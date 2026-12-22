@@ -178,9 +178,11 @@ const FOLD_WORDS = { proof: 'Dimostrazione', solution: 'Svolgimento' } as const;
  * starts as the section's fold command says (useFoldCommand) and follows each new command. Print
  * has no control and every part open.
  */
-function BoxFold({ fold, title, blocks, ctx }: {
+function BoxFold({ fold, title, separator = false, blocks, ctx }: {
   fold: keyof typeof FOLD_WORDS;
   title?: InlineSegment[];
+  /** A "·" before the title, as in the label of every other box. */
+  separator?: boolean;
   blocks: ContentBlock[];
   ctx: RenderContext;
 }) {
@@ -210,12 +212,16 @@ function BoxFold({ fold, title, blocks, ctx }: {
     <details ref={ref} className="sb-box-fold" data-fold={fold} open={open}>
       <summary className="sb-box-fold-toggle">
         <ListChecks className="sb-box-icon" size={15} strokeWidth={1.75} aria-hidden />
-        <span className="sb-box-word">{word}</span>
-        {title && title.length > 0 && (
-          <>
-            {' '}<span className="sb-box-fold-qual"><InlineFlow segments={title} ctx={ctx} /></span>
-          </>
-        )}
+        {/* One run of text, so a long title wraps under the word instead of in a column of its own. */}
+        <span>
+          <span className="sb-box-word">{word}</span>
+          {title && title.length > 0 && (
+            <>
+              {separator && <> <span className="sb-box-sep" aria-hidden="true">·</span></>}
+              {' '}<span className="sb-box-fold-qual"><InlineFlow segments={title} ctx={ctx} /></span>
+            </>
+          )}
+        </span>
         {/* The state is announced with the summary; this only shows it. */}
         <span className="sb-box-fold-act" aria-hidden="true">
           <span className="sb-box-fold-act-open">Nascondi</span>
@@ -251,7 +257,7 @@ function BoxView({ block, ctx }: { block: BoxBlock; ctx: RenderContext }) {
   if (block.box === 'proof' && ctx.variant !== 'print') {
     return (
       <div className={className} data-box={block.box} data-tone={tone}>
-        <BoxFold fold="proof" title={block.title} blocks={block.blocks} ctx={inner} />
+        <BoxFold fold="proof" title={block.title} separator blocks={block.blocks} ctx={inner} />
       </div>
     );
   }

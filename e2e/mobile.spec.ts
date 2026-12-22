@@ -43,6 +43,33 @@ test.describe('Mobile (iPhone 13 viewport)', () => {
     await expect(page.locator('[id="formula-2.1"]')).toBeInViewport();
   });
 
+  test('a tap on the preview, or on a wide formula in it, keeps it open', async ({ page }) => {
+    await page.goto('/libro/esempio/capitolo/nel-libro');
+    await page.addStyleTag({ content: '.sb-fref-pop-math .katex { padding-right: 500px; }' });
+    await page.locator('.sb-fref-chip').first().tap();
+    const math = page.locator('.sb-fref-pop-math[data-wide]');
+    for (const target of [math, page.locator('.sb-fref-pop-head')]) {
+      await target.tap({ position: { x: 40, y: 10 } });
+      // Longer than antd's delay before it closes a popover.
+      await page.waitForTimeout(400);
+      await expect(math).toBeVisible();
+    }
+  });
+
+  test('small controls answer to a finger 44px high', async ({ page }) => {
+    await page.goto('/libro/esempio/esercizi');
+    // Taps just outside the visible box, where only the enlarged area answers.
+    const answersAround = (selector: string, reach: number) =>
+      page.locator(selector).first().evaluate((el, reach) => {
+        el.scrollIntoView({ block: 'center', behavior: 'instant' });
+        const { left, width, top, height } = el.getBoundingClientRect();
+        return [top + height / 2 - reach, top + height / 2 + reach].every((y) => el.contains(document.elementFromPoint(left + width / 2, y)));
+      }, reach);
+    for (const selector of ['.theme-toggle', '.sb-header-brand', '.sb-filter .sb-tab', '.sb-ex .sb-btn-sm']) {
+      expect(await answersAround(selector, 21.5), selector).toBe(true);
+    }
+  });
+
   test('a formula popover keeps 16px from both screen edges', async ({ page }) => {
     await page.goto('/libro/esempio/capitolo/nel-libro');
     // Push the first reference to the right edge, where antd shifts the popover to fit.

@@ -141,7 +141,7 @@ A reader with content-core 0.8.0 or older (format 1.4) treats such a book in two
 
 ### Folded proofs and solutions
 
-When a chapter opens, proofs and worked solutions are folded, and definitions, theorems, examples, mistakes and remarks stay open. The reader's setting "Dimostrazioni e svolgimenti" (the button next to the theme toggle, stored as `politost-folds`) makes them open instead; changing it applies to the open chapter at once. Each section with something to fold has an "Apri tutto" / "Chiudi tutto" button under its heading, which acts on that section only and leaves the setting alone. A link or a landing on something inside a folded part opens it. In Chrome and Edge, find in page also opens one at a match.
+When a chapter opens, proofs and worked solutions are folded, and definitions, theorems, examples, mistakes and remarks stay open. The reader's setting "Dimostrazioni e svolgimenti" (the button next to the theme toggle or, below 1024px, a choice at the bottom of the index drawer, stored as `politost-folds`) makes them open instead; changing it applies to the open chapter at once. Each section with something to fold has an "Apri tutto" / "Chiudi tutto" button under its heading, which acts on that section only and leaves the setting alone. A link or a landing on something inside a folded part opens it. In Chrome and Edge, find in page also opens one at a match.
 
 A formula inside a box whose label repeats the box title shows no label there. In print, proofs and solutions are always open and the tints are light, with a rule on the left and the label word telling the kinds apart in black and white. Text inside an exercise, hint or solution draws any box with the line only.
 

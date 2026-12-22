@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import '../design-system/tokens/tokens.css';
 import { defaultReaderConfig, platformReaderConfig, setReaderConfig } from './config/readerConfig';
 import { registerServiceWorker } from './lib/registerServiceWorker';
+import { applyInitialTheme } from './lib/theme';
 import { removeStored } from './lib/webStorage';
 import { App } from './App';
 import 'katex/dist/katex.min.css';
@@ -16,6 +17,8 @@ registerServiceWorker();
 removeStored('cc_cookie');
 
 document.getElementById('crawler-content')?.remove();
+
+applyInitialTheme();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

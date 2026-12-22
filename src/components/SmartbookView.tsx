@@ -165,7 +165,7 @@ export function SmartbookView({ bookId, chapter, allChapters, resolveAsset, prac
       const box = article.getBoundingClientRect();
       const anchor = anchorAt(article, chapterKey, box.left + box.width / 2, ptsbLayout.headerHeight + 8);
       if (anchor) return saveScrollAnchor(entry, anchor);
-      // The open index drawer covers the text on a phone: the page has not moved, so the saved place holds.
+      // A press does not move the page, so where it finds no text the saved place holds.
       if (onPress) return undefined;
       forgetScrollAnchor(entry);
       return false;

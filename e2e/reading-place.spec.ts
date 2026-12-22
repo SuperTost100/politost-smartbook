@@ -310,8 +310,8 @@ test.describe('Returns to a chapter', () => {
   test('a place that could not be read when the page landed is saved at the next press', async ({ page }) => {
     // The point under the header hits no text while the landing is still filling in.
     await page.addInitScript(() => {
-      const real = document.elementFromPoint.bind(document);
-      document.elementFromPoint = (x, y) => ((window as { __filling?: boolean }).__filling === false ? real(x, y) : null);
+      const real = document.elementsFromPoint.bind(document);
+      document.elementsFromPoint = (x, y) => ((window as { __filling?: boolean }).__filling === false ? real(x, y) : []);
     });
     await page.goto('/libro/alto/capitolo/alto#p3');
     await expect.poll(() => headingTop(page, 'p3')).toBe(94);

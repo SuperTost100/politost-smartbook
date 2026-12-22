@@ -90,6 +90,12 @@ a.sb-btn { color: var(--ink); }
 .sb-drawer .ant-drawer-body { padding: var(--space-4); }
 .sb-drawer .ant-drawer-title { font: 600 19px/1.2 var(--font-serif); }
 .sb-drawer .sb-toc { position: static; max-height: none; }
+/* The "Dimostrazioni e svolgimenti" setting under the index, outside the part that scrolls. */
+.sb-drawer .ant-drawer-footer { padding: var(--space-3) var(--space-4) calc(var(--space-3) + var(--safe-bottom)); border-top: 1px solid var(--border); }
+.sb-fold-choice { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.sb-fold-choice-label { min-width: 0; font: 500 15px/20px var(--font-sans); color: var(--ink); }
+.sb-fold-choice .sb-tabs { flex: none; }
+.sb-fold-choice .sb-tab { padding: 0 14px; }
 /* IndexToc: the whole section ("Tutti", "Tutte") on top, then each chapter with its count. */
 .sb-toc-title { flex: 1; min-width: 0; }
 .sb-toc-count { flex: none; margin-left: auto; padding-left: var(--space-2); color: var(--ink-subtle); font: 500 13px/20px var(--font-sans); font-variant-numeric: tabular-nums; }
@@ -214,12 +220,15 @@ button.sb-link, .smartbook-ref.sb-link { display: inline; padding: 0; border: 0;
 .sb-fref-chip { display: inline-flex; align-items: center; padding: 0 6px; border: 0; border-radius: 7px; background: color-mix(in srgb, var(--star) 14%, transparent); color: var(--primary-text); font: 700 0.8em/1.5 var(--font-sans); font-variant-numeric: tabular-nums; cursor: pointer; text-decoration: none; vertical-align: baseline; }
 .sb-fref-chip:hover, .sb-fref-chip[aria-expanded="true"] { background: color-mix(in srgb, var(--star) 26%, transparent); }
 .sb-fref-popover .ant-popover-inner { padding: 0; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-overlay); box-shadow: var(--shadow-overlay); }
-/* The transparent padding is what keeps the card 16px from the screen edge when antd shifts the popover to fit. */
+/* The card is as wide as its formula, from 320 to 680px; a longer one scrolls in it. The head takes the
+   card's width instead of setting it, so a long label wraps.
+   The transparent padding is what keeps the card 16px from the screen edge when antd shifts the popover to fit. */
 .sb-fref-popover { padding-inline: var(--space-4); }
-.sb-fref-pop { width: 320px; max-width: calc(100vw - 56px); padding: var(--space-3) var(--space-4) var(--space-4); font: 400 14px/20px var(--font-sans); color: var(--ink); text-align: left; }
-.sb-fref-pop-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-2); color: var(--ink-muted); }
+.sb-fref-pop { width: max-content; min-width: min(320px, 100vw - 56px); max-width: min(680px, 100vw - 56px); padding: var(--space-3) var(--space-4) var(--space-4); font: 400 14px/20px var(--font-sans); color: var(--ink); text-align: left; }
+.sb-fref-pop-head { width: 0; min-width: 100%; display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-2); color: var(--ink-muted); }
 .sb-fref-pop-head b { order: 2; font: 700 13px/16px var(--font-sans); color: var(--primary-text); }
-.sb-fref-pop-math { padding: var(--space-2) 0; text-align: center; font-size: 17px; overflow-x: auto; }
+/* As wide as the card, with the card's padding inside: glyphs that reach a few pixels past the formula's own width fit there and do not make it scroll. */
+.sb-fref-pop-math { margin-inline: calc(-1 * var(--space-4)); padding: var(--space-2) var(--space-4); text-align: center; font-size: 17px; overflow-x: auto; }
 .sb-fref-pop-math .katex-display { margin: 0; }
 .sb-fref-pop-foot { display: flex; justify-content: flex-end; margin-top: var(--space-2); }
 
@@ -264,10 +273,18 @@ button.sb-link, .smartbook-ref.sb-link { display: inline; padding: 0; border: 0;
 .sb-box-fold-toggle:focus-visible { outline-offset: -2px; border-radius: 8px; }
 .sb-box-fold-toggle .sb-box-icon { margin-right: 0; }
 .sb-box-fold-qual { font: italic 400 16px/20px var(--font-serif); }
+/* On a phone "Dimostrazione · richiesta all'esame" fits on one line. Below 375px the row of a part with a
+   title goes without "Mostra": the arrow says it, and the title keeps its line. */
+@media (max-width: 520px) { .sb-box-fold-toggle { gap: 6px; } .sb-box-fold-toggle .sb-box-sep { margin: 0 2px; } }
+.sb-box-fold-act, .sb-box-fold-toggle .sb-box-chev { flex: none; }
 .sb-box-fold-act { margin-left: auto; font-weight: 500; color: var(--ink-subtle); }
 .sb-box-chev { flex: none; transition: transform .15s ease-out; }
 .sb-box-fold[open] .sb-box-chev { transform: rotate(180deg); }
 .sb-box-fold[open] .sb-box-fold-act-closed, .sb-box-fold:not([open]) .sb-box-fold-act-open { display: none; }
+@media (max-width: 374px) {
+  .sb-box-fold-toggle:has(.sb-box-fold-qual) .sb-box-fold-act { display: none; }
+  .sb-box-fold-toggle:has(.sb-box-fold-qual) .sb-box-chev { margin-left: auto; }
+}
 
 /* In a card (an exercise, a hint, a solution) every kind is drawn with the line, inside the card's padding. */
 .sb-box--flat { --box-bleed: 0px; --box-pad: 14px; }
@@ -353,7 +370,7 @@ button.sb-link, .smartbook-ref.sb-link { display: inline; padding: 0; border: 0;
 /* A formula a few pixels taller than its line makes overflow-x: auto scroll vertically too, and Chrome then gives every cell a Tab stop.
    The padding takes that overflow, and the negative margin keeps the row height, so only a formula wider than its cell is focusable. */
 .sb-fcard-math { padding-block: 0.6em; margin-block: -0.6em; }
-.sb-fcard-math:focus-visible, .sb-formula-math:focus-visible, .sb-prose .content-math:focus-visible, .sb-prose .katex-block:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.sb-fcard-math:focus-visible, .sb-formula-math:focus-visible, .sb-fref-pop-math:focus-visible, .sb-prose .content-math:focus-visible, .sb-prose .katex-block:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .sb-fcard-math .katex-display { margin: 0; text-align: left; }
 .sb-fcard-math .katex-display > .katex { text-align: left; }
 .sb-fcard-math .formula-prose { margin: 0; font: 400 15px/22px var(--font-serif); }
@@ -598,7 +615,8 @@ a.sb-book-link:hover { color: var(--primary-text); }
 .sb-tabs { display: inline-flex; gap: 4px; padding: 5px; border-radius: 16px; background: var(--surface-raised); box-shadow: var(--pressed); }
 .sb-tab { display: inline-flex; align-items: center; gap: var(--space-2); height: 38px; padding: 0 var(--space-4); border: 1px solid transparent; border-radius: 12px; background: transparent; color: var(--ink-muted); font: 500 15px/1 var(--font-sans); cursor: pointer; white-space: nowrap; transition: background-color .15s, color .15s, box-shadow .15s; }
 .sb-tab:hover { color: var(--ink); }
-.sb-tab[aria-selected="true"], .sb-tab[aria-pressed="true"] { background: var(--surface); border-color: var(--border); box-shadow: var(--raised-sm); color: var(--primary-text); font-weight: 600; }
+.sb-tab[aria-selected="true"], .sb-tab[aria-pressed="true"], .sb-tab:has(input:checked) { background: var(--surface); border-color: var(--border); box-shadow: var(--raised-sm); color: var(--primary-text); font-weight: 600; }
+.sb-tab:has(input:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 .sb-tab[disabled], .sb-tab[disabled]:hover { opacity: .5; color: var(--ink-muted); cursor: not-allowed; }
 /* DifficultyFilter: a row of pressed buttons with counts; it scrolls sideways rather than overflow the page. */
 .sb-filter { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
@@ -720,4 +738,15 @@ a.sb-book-link:hover { color: var(--primary-text); }
 }
 @media (max-width: 520px) {
   .sb-header-title { font-size: 17px; }
+}
+
+/* On a touch screen the small controls answer to a finger 44px wide and high, and look the same: the
+   extra area is a transparent layer around them. References in running text take the height of their
+   line and no more, because a taller one would cover the links in the lines next to it. */
+@media (any-pointer: coarse) {
+  :is(.sb-icon-btn, .sb-btn-sm, .sb-tab, .sb-header-brand, .site-header-brand, .print-toolbar-brand, .print-toolbar-btn, .install-banner-later, .site-footer a, :where(.ant-drawer) .ant-drawer-close, .sb-fref-chip) { position: relative; }
+  :is(.sb-icon-btn, .sb-btn-sm, .sb-tab, .sb-header-brand, .site-header-brand, .print-toolbar-brand, .print-toolbar-btn, .install-banner-later, .site-footer a, :where(.ant-drawer) .ant-drawer-close)::after { content: ""; position: absolute; top: 50%; left: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
+  /* On a phone the bottom bar starts right under this link, so its area grows upwards. */
+  .site-footer--compact a::after { top: auto; bottom: 0; transform: translateX(-50%); }
+  .sb-fref-chip::after { content: ""; position: absolute; inset: -4px -3px; }
 }

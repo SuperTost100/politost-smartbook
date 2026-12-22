@@ -1,19 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { initialTheme, STORAGE_KEY, type Theme } from '../lib/theme';
 import { readStored, writeStored } from '../lib/webStorage';
-
-type Theme = 'light' | 'dark';
-
-function systemTheme(): Theme {
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-}
-
-const STORAGE_KEY = 'politost-theme';
-
-/** The theme the reader picked with the toggle; without one, the system theme. */
-function initialTheme(): Theme {
-  const saved = readStored(STORAGE_KEY);
-  return saved === 'dark' || saved === 'light' ? saved : systemTheme();
-}
 
 const ThemeContext = createContext<{
   theme: Theme;

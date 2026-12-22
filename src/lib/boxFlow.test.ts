@@ -72,7 +72,7 @@ test('a proof on its own is a fold too', () => {
   const box = render({ content: ':::proof{title="per induzione"}\nPasso base.\n:::', boxStyle: 'tinted' }).querySelector('.sb-box')!;
   const fold = box.querySelector('details.sb-box-fold[data-fold="proof"]')!;
   assert.equal(fold.hasAttribute('open'), false);
-  assert.match(fold.querySelector('summary')!.textContent!, /^Dimostrazione per induzione/);
+  assert.match(fold.querySelector('summary')!.textContent!, /^Dimostrazione · per induzione/);
   // A formula inside it whose label repeats the proof's title shows no label, as in any box.
   const formula = { id: '1.1', chapter: 1, number: 1, label: 'Velocità limite', latex: 'v = g\\tau' };
   const named = (title: string) =>

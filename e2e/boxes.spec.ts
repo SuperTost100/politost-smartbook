@@ -103,6 +103,67 @@ test.describe('Boxes in chapter text', () => {
     for (const fold of await folds.all()) await expect(fold).not.toHaveAttribute('open', '');
   });
 
+  test('where the index is a drawer, the setting is under the index and changes the chapter behind it', async ({ page }) => {
+    const button = page.getByRole('button', { name: 'Dimostrazioni e svolgimenti aperti' });
+    await page.setViewportSize({ width: 1024, height: 740 });
+    await expect(button).toBeVisible();
+    await page.setViewportSize({ width: 375, height: 740 });
+    await expect(button).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Apri indice capitoli' }).click();
+    const drawer = page.getByRole('dialog');
+    const setting = drawer.getByRole('radiogroup', { name: 'Dimostrazioni e svolgimenti' });
+    // Under the part of the drawer that scrolls, so a long index never hides it.
+    await page.addStyleTag({ content: '.sb-drawer .sb-toc { min-height: 3000px; }' });
+    await expect(setting).toBeInViewport({ ratio: 1 });
+    await expect(setting.getByRole('radio', { name: 'Chiusi' })).toBeChecked();
+
+    const folds = page.locator('details.sb-box-fold');
+    await setting.getByText('Aperti').click();
+    for (const fold of await folds.all()) await expect(fold).toHaveAttribute('open', '');
+    await expect(drawer).toBeVisible();
+    await page.keyboard.press('ArrowLeft');
+    await expect(setting.getByRole('radio', { name: 'Chiusi' })).toBeFocused();
+    for (const fold of await folds.all()) await expect(fold).not.toHaveAttribute('open', '');
+    await page.keyboard.press('ArrowRight');
+    await expect(setting.getByRole('radio', { name: 'Aperti' })).toBeChecked();
+    await page.reload();
+    await expect(folds.first()).toHaveAttribute('open', '');
+
+    // Only chapters have it.
+    await page.goto('/libro/esempio/formulario');
+    await page.getByRole('button', { name: 'Apri indice formule' }).click();
+    await expect(drawer).toBeVisible();
+    await expect(setting).toHaveCount(0);
+  });
+
+  test('changing the setting keeps the text at the top of the screen where it is', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 740 });
+    // Without the browser's own scroll anchoring, which Safari does not have. Room below, so the text can reach the top.
+    await page.addStyleTag({ content: '* { overflow-anchor: none !important; } body { padding-bottom: 2000px; }' });
+    const line = page.getByText('Si calcoli la velocità.');
+    await line.evaluate((el) => window.scrollBy({ top: el.getBoundingClientRect().top - 90, behavior: 'instant' }));
+    const top = () => line.evaluate((el) => Math.round(el.getBoundingClientRect().top));
+    const before = await top();
+    await page.getByRole('button', { name: 'Apri indice capitoli' }).click();
+    await page.getByRole('dialog').getByText('Aperti').click();
+    await expect(page.locator('#teorema-1\\.2 details.sb-box-fold')).toHaveAttribute('open', '');
+    // A page scrolls by whole pixels.
+    expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(1);
+
+    // Reading inside a part that closes: its row stays on the screen, under the header.
+    const solution = page.locator('details.sb-box-fold[data-fold="solution"]');
+    await page.getByRole('dialog').press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await solution.getByText('e si sostituisce.').evaluate((el) => window.scrollBy({ top: el.getBoundingClientRect().top - 90, behavior: 'instant' }));
+    await page.getByRole('button', { name: 'Apri indice capitoli' }).click();
+    await page.getByRole('dialog').getByText('Chiusi').click();
+    await expect(solution).not.toHaveAttribute('open', '');
+    const row = await solution.evaluate((el) => el.getBoundingClientRect().top);
+    expect(row).toBeGreaterThan(60);
+    expect(row).toBeLessThan(120);
+  });
+
   test('a link to a formula inside a folded solution opens the solution and lands on the formula', async ({ page }) => {
     // From the formula sheet, inside the app: the browser's own fragment scroll never runs.
     await page.goto(`/libro/${BOXES_BOOK.id}/formulario`);

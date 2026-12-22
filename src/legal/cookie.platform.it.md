@@ -1,6 +1,6 @@
 # Cookie policy
 
-**Versione:** 2026-12-21
+**Versione:** 2026-12-22
 
 PoliTost Smartbook usa un cookie di sessione e, sul tuo browser, alcune chiavi di memoria locale. Non usiamo cookie di profilazione o di statistica.
 
@@ -18,7 +18,7 @@ Non sono cookie e non tracciano la navigazione fra siti.
 
 **`politost-theme`.** Chiave in localStorage, valore `light` o `dark`. La scriviamo solo quando usi il pulsante del tema, per riaprire il reader con la stessa scelta. Finché non lo usi, il reader segue il tema del sistema.
 
-**`politost-folds`.** Chiave in localStorage, valore `open` o `closed`. La scriviamo solo quando usi il pulsante "Dimostrazioni e svolgimenti", per aprire i capitoli con dimostrazioni e svolgimenti aperti o chiusi come hai scelto. Finché non lo usi, sono chiusi.
+**`politost-folds`.** Chiave in localStorage, valore `open` o `closed`. La scriviamo solo quando cambi l'impostazione "Dimostrazioni e svolgimenti", per aprire i capitoli con dimostrazioni e svolgimenti aperti o chiusi come hai scelto. Finché non la cambi, sono chiusi.
 
 **`pwa-install-snooze-until`.** Se chiudi l'avviso di installazione sul telefono, salviamo fino a quando non mostrarlo di nuovo. L'intervallo è 14 giorni. Serve solo a non ripetere l'avviso.
 

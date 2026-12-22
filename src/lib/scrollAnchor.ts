@@ -107,9 +107,10 @@ export function anchorAt(article: Element, chapter: string, x: number, y: number
   const last = sections[sections.length - 1];
   const lastBox = last?.getBoundingClientRect();
   if (last && lastBox && y > lastBox.bottom) return { chapter, paragraph: last.id, piece: -1, block: -1, top: Math.round(lastBox.top) };
-  const hit = document.elementFromPoint(x, y);
+  // The first element of the chapter at the point: the index drawer can be open over the text on a phone.
+  const hit = document.elementsFromPoint(x, y).find((element) => article.contains(element));
   const section = hit?.closest<HTMLElement>('.paragraph-section');
-  if (!hit || !section || !article.contains(section)) return null;
+  if (!hit || !section) return null;
   const body = section.querySelector('.paragraph-body');
   const flow = hit.closest('.content-flow');
   let piece = -1;
