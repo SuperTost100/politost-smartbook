@@ -5,7 +5,7 @@ import { Menu, Printer } from 'lucide-react';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { usePrintShortcut } from '../../hooks/usePrintShortcut';
 import { ThemeToggle } from '../ThemeToggle';
-import { FoldToggle } from '../FoldToggle';
+import { FoldChoice, FoldToggle } from '../FoldToggle';
 import { SkipLink } from '../SkipLink';
 import { Mark } from './Lockup';
 import { SectionTabs, type SectionItem } from './SectionTabs';
@@ -39,7 +39,8 @@ const COMPACT_TABS = '(max-width: 1239px)';
 /**
  * Reader shell: a sticky header on the desk (book, section switcher, tools), the chapter index in an
  * inset panel, the reading column and the paragraph outline. Below 1024px the index moves into a
- * drawer and the section switcher becomes a bar at the bottom of the screen.
+ * drawer, with the "Dimostrazioni e svolgimenti" setting under it, and the section switcher becomes a bar
+ * at the bottom of the screen.
  */
 export function ReaderShell(props: ReaderShellProps) {
   const isDesktop = useMediaQuery(DESKTOP);
@@ -52,6 +53,7 @@ export function ReaderShell(props: ReaderShellProps) {
   const hasToc = !!props.index;
   const showRail = showRailWidth && props.activeSection === 'smartbook' && paragraphs.length > 0;
   const inDrawer = !isDesktop && hasToc;
+  const hasFolds = props.activeSection === 'smartbook';
 
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
   const openDrawer = useCallback(() => setDrawerOpen(true), []);
@@ -93,7 +95,7 @@ export function ReaderShell(props: ReaderShellProps) {
               </button>
             </Tooltip>
           )}
-          {props.activeSection === 'smartbook' && <FoldToggle />}
+          {hasFolds && !inDrawer && <FoldToggle />}
           <ThemeToggle />
         </div>
       </header>
@@ -123,6 +125,7 @@ export function ReaderShell(props: ReaderShellProps) {
           closable
           className="sb-drawer"
           aria-label={props.index!.label}
+          footer={hasFolds ? <FoldChoice /> : undefined}
         >
           {toc}
         </Drawer>

@@ -24,8 +24,8 @@ export function formulaName(id?: string, label?: string | null): string {
   return label ? `Formula ${id}: ${label}` : `Formula ${id}`;
 }
 
-/** The boxes a display formula scrolls in: chapter text, numbered formulas and formula-sheet rows. */
-const SCROLL_BOXES = '.content-math, .katex-block, .sb-formula-math, .sb-fcard-math';
+/** The boxes a display formula scrolls in: chapter text, numbered formulas, formula-sheet rows and the preview of a reference. */
+const SCROLL_BOXES = '.content-math, .katex-block, .sb-formula-math, .sb-fcard-math, .sb-fref-pop-math';
 const INNER_BOXES = '.content-math, .katex-block';
 
 /** The width the text has: that of the nearest ancestor that is not an inline box, minus its padding. */

@@ -96,6 +96,29 @@ test.describe('Accessibility landmarks', () => {
     await expect(page.locator('[id="formula-2.1"]')).toBeInViewport();
   });
 
+  test('a formula wider than its preview scrolls from the keyboard, and Tab goes on to the action and back', async ({ page }) => {
+    await page.goto('/libro/esempio/capitolo/nel-libro');
+    await page.addStyleTag({ content: '.sb-fref-pop-math .katex { padding-right: 700px; }' });
+    const chip = page.locator('.sb-fref-chip').first();
+    await chip.focus();
+    const math = page.locator('.sb-fref-pop-math');
+    await expect(math).toHaveAttribute('tabindex', '0');
+    await expect(math).toHaveAccessibleName(/^Formula 2\.1/);
+    await page.keyboard.press('Enter');
+    await expect(math).toBeFocused();
+    // To the very end: nothing of the formula stays out of reach.
+    for (let i = 0; i < 60; i++) await page.keyboard.press('ArrowRight');
+    await expect.poll(() => math.evaluate((el) => el.scrollWidth - el.clientWidth - el.scrollLeft)).toBeLessThanOrEqual(1);
+    const action = page.getByRole('button', { name: 'Apri nel formulario' });
+    await page.keyboard.press('Tab');
+    await expect(action).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(math).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(chip).toBeFocused();
+    await expect(chip).toHaveAttribute('aria-expanded', 'false');
+  });
+
   test('reader chapter has a main landmark', async ({ page }) => {
     await page.goto('/libro/esempio/capitolo/nel-libro');
     await expect(page.locator('main.app-main')).toBeVisible();

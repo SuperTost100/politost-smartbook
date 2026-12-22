@@ -121,7 +121,8 @@ test('inside an open worked solution the anchor names the fold, and the return o
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
   Object.defineProperty(globalThis, 'document', { configurable: true, value: document });
   let hit: Element = document.getElementById('step')!;
-  document.elementFromPoint = () => hit;
+  // The open index drawer lies over the text and is not what the place names.
+  document.elementsFromPoint = () => [document.createElement('aside'), hit, article];
   try {
     const saved = anchorAt(article, CHAPTER, 400, 78);
     assert.deepEqual(saved, { chapter: CHAPTER, paragraph: 'p1', piece: 0, block: 1, top: -1400, fold: 0 });
