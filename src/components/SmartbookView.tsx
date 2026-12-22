@@ -153,34 +153,45 @@ export function SmartbookView({ bookId, chapter, allChapters, resolveAsset, prac
   // reader stops scrolling, and once more when the entry is left. An entry being restored keeps its
   // saved place until the reader scrolls: passing through it with quick Back and Forward presses
   // would otherwise save wherever the restore had got to. A place with no anchor forgets the old one.
+  // The browser keeps its own scroll offset for the entry too. Firefox goes back to it after the pin has
+  // placed the anchor, half a screen off, so an entry with an anchor turns that off (scrollRestoration).
   useLayoutEffect(() => {
     const article = articleRef.current;
     if (!article) return;
     let readerMoved = !restore;
+    history.scrollRestoration = restore ? 'manual' : 'auto';
     const onInput = (event: Event) => {
       if (scrollsThePage(event)) readerMoved = true;
     };
-    const save = () => {
-      if (!readerMoved) return;
+    const save = (): boolean | undefined => {
+      if (!readerMoved) return undefined;
       const box = article.getBoundingClientRect();
       const anchor = anchorAt(article, chapterKey, box.left + box.width / 2, ptsbLayout.headerHeight + 8);
-      if (anchor) saveScrollAnchor(entry, anchor);
-      else forgetScrollAnchor(entry);
+      if (anchor) return saveScrollAnchor(entry, anchor);
+      forgetScrollAnchor(entry);
+      return false;
+    };
+    // While the entry is still the current one, which is the one scrollRestoration acts on.
+    const saveCurrent = () => {
+      const saved = save();
+      if (saved !== undefined) history.scrollRestoration = saved ? 'manual' : 'auto';
     };
     let timer: ReturnType<typeof setTimeout> | undefined;
     const onScroll = () => {
       clearTimeout(timer);
-      timer = setTimeout(save, 150);
+      timer = setTimeout(saveCurrent, 150);
     };
     window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('pagehide', save);
+    window.addEventListener('pagehide', saveCurrent);
     for (const type of READER_INPUT) window.addEventListener(type, onInput, { capture: true, passive: true });
     return () => {
       clearTimeout(timer);
       window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('pagehide', save);
+      window.removeEventListener('pagehide', saveCurrent);
       for (const type of READER_INPUT) window.removeEventListener(type, onInput, true);
       save();
+      // The next entry is current by now, and a new one copies the mode of the entry it was opened from.
+      history.scrollRestoration = 'auto';
     };
   }, [entry, chapterKey, restore]);
 
