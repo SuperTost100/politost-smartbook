@@ -53,7 +53,8 @@ function isAnchor(value: unknown): value is ScrollAnchor {
 /** sessionStorage, looked up inside the callers' try: the getter itself throws where storage is blocked. */
 const sessionStore = () => sessionStorage;
 
-export function saveScrollAnchor(entry: string, anchor: ScrollAnchor, getStorage: () => Storage = sessionStore): void {
+/** Returns whether the anchor was stored: without one, the browser has to restore the scroll by itself. */
+export function saveScrollAnchor(entry: string, anchor: ScrollAnchor, getStorage: () => Storage = sessionStore): boolean {
   try {
     const storage = getStorage();
     const store = readStore(storage);
@@ -62,8 +63,10 @@ export function saveScrollAnchor(entry: string, anchor: ScrollAnchor, getStorage
     const keys = Object.keys(store);
     for (const key of keys.slice(0, Math.max(0, keys.length - MAX_ENTRIES))) delete store[key];
     storage.setItem(STORAGE_KEY, JSON.stringify(store));
+    return true;
   } catch {
     // Storage full or disabled: the browser's own scroll restoration is what remains.
+    return false;
   }
 }
 

@@ -292,6 +292,21 @@ test.describe('Returns to a chapter', () => {
   };
   const headingTop = (page: Page, id: string) => page.locator(`#${id}`).evaluate((el) => Math.round(el.getBoundingClientRect().top));
 
+  // Firefox restores its own scroll offset after the reader has placed the anchor, half a screen off, unless
+  // the entry says "manual". CI runs Chromium, where both agree, so this checks the mode itself.
+  test('a chapter with a saved place turns the browser scroll restoration off, and the next page turns it on again', async ({ page }) => {
+    const mode = () => page.evaluate(() => history.scrollRestoration);
+    await page.goto('/libro/alto/capitolo/alto');
+    await readDown(page, 10);
+    expect(await mode()).toBe('manual');
+    await page.getByRole('navigation', { name: 'Sezioni del libro' }).getByRole('link', { name: 'Esercizi' }).click();
+    await expect(page.locator('.esercizi-view')).toBeVisible();
+    expect(await mode()).toBe('auto');
+    await page.goBack();
+    await expect(page).toHaveURL(/\/capitolo\/alto$/);
+    await expect.poll(mode).toBe('manual');
+  });
+
   test("a direct load of another chapter in the same tab lands on its own hash, not on the first chapter's place", async ({ page }) => {
     // Both loads are the first entry of their document, whose history key is the same.
     await page.goto('/libro/alto/capitolo/alto');
