@@ -324,6 +324,22 @@ test.describe('Returns to a chapter', () => {
     await page.mouse.up();
   });
 
+  test('a key pressed in the index drawer, which covers the text on a phone, keeps the saved place', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/libro/alto/capitolo/alto');
+    await readDown(page, 10);
+    const place = () => page.evaluate(() => [history.scrollRestoration, sessionStorage.getItem('politost-scroll-anchors')]);
+    const saved = await place();
+    expect(saved[0]).toBe('manual');
+    await page.getByRole('button', { name: /Apri indice capitoli/ }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    // Once the drawer has slid in over the text.
+    await expect.poll(() => page.evaluate(() => Boolean(document.elementFromPoint(187, 86)?.closest('[role="dialog"], .ant-drawer')))).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
+    expect(await place()).toEqual(saved);
+  });
+
   test("a direct load of another chapter in the same tab lands on its own hash, not on the first chapter's place", async ({ page }) => {
     // Both loads are the first entry of their document, whose history key is the same.
     await page.goto('/libro/alto/capitolo/alto');
