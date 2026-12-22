@@ -189,6 +189,18 @@ test.describe('Reader', () => {
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   });
 
+  test('a second tab follows the theme', async ({ page, context }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto('/');
+    const other = await context.newPage();
+    await other.emulateMedia({ colorScheme: 'light' });
+    await other.goto('/libro/esempio/capitolo/nel-libro');
+    await expect(other.locator('html')).toHaveAttribute('data-theme', 'light');
+    await page.getByRole('button', { name: 'Attiva tema scuro' }).click();
+    await expect(other.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(other.getByRole('button', { name: 'Attiva tema chiaro' })).toBeVisible();
+  });
+
   test('Ctrl+P opens the print preview of the current chapter', async ({ page }) => {
     await page.goto('/libro/esempio/capitolo/nel-libro');
     await expect(page.locator('.sb-prose').first()).toBeVisible();

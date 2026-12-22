@@ -1,4 +1,5 @@
 import { Fragment, memo, useId, useLayoutEffect, useMemo, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import { ChevronDown, Landmark, ListChecks, MessageSquareText, Pencil, Tag, TriangleAlert } from 'lucide-react';
 import type { FormulaRef } from '../types/smartbook';
 import type { BoxBlock, BoxName, ContentBlock, InlineSegment } from '../lib/renderContent';
@@ -30,7 +31,8 @@ interface ContentFlowProps {
   content: string;
   formulaIndex?: Map<string, FormulaRef>;
   resolveAsset?: (src: string) => string | undefined;
-  onRefClick?: (e: React.MouseEvent) => void;
+  /** The in-app address of an in-book link (refPath). Print links its own targets instead (linkPrintRefs). */
+  refHref?: (ref: string) => string | undefined;
   variant?: ContentFlowVariant;
   boxStyle?: BoxStyle;
 }
@@ -38,6 +40,7 @@ interface ContentFlowProps {
 interface RenderContext {
   formulaIndex?: Map<string, FormulaRef>;
   resolveAsset?: (src: string) => string | undefined;
+  refHref?: (ref: string) => string | undefined;
   variant: ContentFlowVariant;
   boxStyle: BoxStyle;
   /** The book's MathTrustContext, for the numbered formulas. */
@@ -91,17 +94,25 @@ function InlineFlow({ segments, ctx }: { segments: InlineSegment[]; ctx: RenderC
             }
             return <FormulaRefChip key={i} formulaId={seg.formulaId} formulas={ctx.formulaIndex} />;
           }
-          case 'link':
-            return isPrint ? (
-              <a key={i} className="smartbook-ref" data-print-ref={seg.ref}>
+          case 'link': {
+            if (isPrint) {
+              return (
+                <a key={i} className="smartbook-ref" data-print-ref={seg.ref}>
+                  <InlineFlow segments={seg.children} ctx={ctx} />
+                  <span className="smartbook-ref-target"> {refLabel(seg.ref)}</span>
+                </a>
+              );
+            }
+            const href = ctx.refHref?.(seg.ref);
+            // Never replaces the history entry, so Back returns here also when the address is already the link's.
+            return href ? (
+              <Link key={i} to={href} replace={false} className="smartbook-ref">
                 <InlineFlow segments={seg.children} ctx={ctx} />
-                <span className="smartbook-ref-target"> {refLabel(seg.ref)}</span>
-              </a>
+              </Link>
             ) : (
-              <button key={i} type="button" className="smartbook-ref sb-link" data-ref={seg.ref}>
-                <InlineFlow segments={seg.children} ctx={ctx} />
-              </button>
+              <InlineFlow key={i} segments={seg.children} ctx={ctx} />
             );
+          }
         }
       })}
     </>
@@ -381,7 +392,7 @@ export const ContentFlow = memo(function ContentFlow({
   content,
   formulaIndex,
   resolveAsset,
-  onRefClick,
+  refHref,
   variant = 'screen',
   boxStyle = 'flat',
 }: ContentFlowProps) {
@@ -391,18 +402,14 @@ export const ContentFlow = memo(function ContentFlow({
   const blocks = useMemo(() => cachedContentBlocks(content, mathTrusted), [content, mathTrusted]);
   // One object per set of props, so the boxes' own contexts (BoxView) stay the same between renders.
   const ctx = useMemo<RenderContext>(
-    () => ({ formulaIndex, resolveAsset, variant, boxStyle, mathTrusted, mathml }),
-    [formulaIndex, resolveAsset, variant, boxStyle, mathTrusted, mathml],
+    () => ({ formulaIndex, resolveAsset, refHref, variant, boxStyle, mathTrusted, mathml }),
+    [formulaIndex, resolveAsset, refHref, variant, boxStyle, mathTrusted, mathml],
   );
   const rootRef = useRef<HTMLDivElement>(null);
   useScrollableMath(rootRef, variant !== 'print');
 
   return (
-    <div
-      ref={rootRef}
-      className={`content-flow${variant === 'print' ? ' content-flow--print' : ' sb-prose'}`}
-      onClick={variant === 'print' ? undefined : onRefClick}
-    >
+    <div ref={rootRef} className={`content-flow${variant === 'print' ? ' content-flow--print' : ' sb-prose'}`}>
       <Blocks blocks={blocks} ctx={ctx} />
     </div>
   );

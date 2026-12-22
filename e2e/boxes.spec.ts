@@ -164,6 +164,25 @@ test.describe('Boxes in chapter text', () => {
     expect(row).toBeLessThan(120);
   });
 
+  test('a second tab follows the setting and keeps its place', async ({ page, context }) => {
+    const other = await context.newPage();
+    await other.goto(chapter);
+    // Without the browser's own scroll anchoring, as above.
+    await other.addStyleTag({ content: '* { overflow-anchor: none !important; } body { padding-bottom: 2000px; }' });
+    const line = other.getByText('Si calcoli la velocità.');
+    await line.evaluate((el) => window.scrollBy({ top: el.getBoundingClientRect().top - 90, behavior: 'instant' }));
+    const top = () => line.evaluate((el) => Math.round(el.getBoundingClientRect().top));
+    const before = await top();
+    const folds = other.locator('details.sb-box-fold');
+    const setting = page.getByRole('button', { name: 'Dimostrazioni e svolgimenti aperti' });
+    await setting.click();
+    for (const fold of await folds.all()) await expect(fold).toHaveAttribute('open', '');
+    expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(1);
+    await setting.click();
+    for (const fold of await folds.all()) await expect(fold).not.toHaveAttribute('open', '');
+    expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(1);
+  });
+
   test('a link to a formula inside a folded solution opens the solution and lands on the formula', async ({ page }) => {
     // From the formula sheet, inside the app: the browser's own fragment scroll never runs.
     await page.goto(`/libro/${BOXES_BOOK.id}/formulario`);

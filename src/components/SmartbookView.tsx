@@ -8,7 +8,7 @@ import { ParagraphHeading } from './ds/ParagraphHeading';
 import { ChapterPager } from './ds/ChapterPager';
 import { PracticeLinks, type PracticeLink } from './ds/PracticeLinks';
 import { useReaderProgress } from '../context/ReaderProgressContext';
-import { useRefClick } from '../hooks/useRefClick';
+import { refPath } from '../lib/chapterNav';
 import { useSkippedAnchor } from '../hooks/useSkippedAnchor';
 import { useProgressiveCount } from '../hooks/useProgressiveCount';
 import { cachedContentBlocks } from '../lib/contentBlocksCache';
@@ -275,7 +275,7 @@ export function SmartbookView({ bookId, chapter, allChapters, resolveAsset, prac
   }, [bookId, chapter, activeParagraphId]);
 
   const chapterLinks = useMemo(() => allChapters.map((c) => c.meta), [allChapters]);
-  const handleRefClick = useRefClick(bookId, chapterLinks);
+  const refHref = useCallback((ref: string) => refPath(bookId, chapterLinks, ref), [bookId, chapterLinks]);
 
   const { prev, next } = useMemo(() => {
     const idx = allChapters.findIndex((c) => c.meta.id === chapter.meta.id);
@@ -301,7 +301,7 @@ export function SmartbookView({ bookId, chapter, allChapters, resolveAsset, prac
         foldable={foldable}
         formulaIndex={formulaIndex}
         resolveAsset={resolveAsset}
-        onRefClick={handleRefClick}
+        refHref={refHref}
         articleRef={articleRef}
         paraRefs={paraRefs}
       />
@@ -322,7 +322,7 @@ interface ChapterArticleProps {
   foldable: boolean[];
   formulaIndex: Map<string, FormulaRef>;
   resolveAsset?: (src: string) => string | undefined;
-  onRefClick: (e: React.MouseEvent) => void;
+  refHref: (ref: string) => string | undefined;
   articleRef: RefObject<HTMLElement | null>;
   paraRefs: RefObject<Record<string, HTMLElement | null>>;
 }
@@ -339,7 +339,7 @@ const ChapterArticle = memo(function ChapterArticle({
   foldable,
   formulaIndex,
   resolveAsset,
-  onRefClick,
+  refHref,
   articleRef,
   paraRefs,
 }: ChapterArticleProps) {
@@ -368,7 +368,7 @@ const ChapterArticle = memo(function ChapterArticle({
                     content={piece}
                     formulaIndex={formulaIndex}
                     resolveAsset={resolveAsset}
-                    onRefClick={onRefClick}
+                    refHref={refHref}
                     boxStyle="tinted"
                   />
                 ) : (
