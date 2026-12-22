@@ -160,34 +160,40 @@ export function SmartbookView({ bookId, chapter, allChapters, resolveAsset, prac
     if (!article) return;
     let readerMoved = !restore;
     history.scrollRestoration = restore ? 'manual' : 'auto';
-    const onInput = (event: Event) => {
-      if (scrollsThePage(event)) readerMoved = true;
-    };
-    const save = (): boolean | undefined => {
+    const save = (onPress = false): boolean | undefined => {
       if (!readerMoved) return undefined;
       const box = article.getBoundingClientRect();
       const anchor = anchorAt(article, chapterKey, box.left + box.width / 2, ptsbLayout.headerHeight + 8);
       if (anchor) return saveScrollAnchor(entry, anchor);
+      // The open index drawer covers the text on a phone: the page has not moved, so the saved place holds.
+      if (onPress) return undefined;
       forgetScrollAnchor(entry);
       return false;
     };
     // While the entry is still the current one, which is the one scrollRestoration acts on.
-    const saveCurrent = () => {
-      const saved = save();
+    const saveCurrent = (onPress = false) => {
+      const saved = save(onPress);
       if (saved !== undefined) history.scrollRestoration = saved ? 'manual' : 'auto';
     };
+    const onInput = (event: Event) => {
+      if (scrollsThePage(event)) readerMoved = true;
+      // The save after a landing can run while the text there is still filling in and find no anchor, and
+      // no scroll follows. The press on a link comes before the page is left, so it saves the place in time.
+      if (event.type === 'pointerdown' || event.type === 'keydown') saveCurrent(true);
+    };
+    const onPageHide = () => saveCurrent();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const onScroll = () => {
       clearTimeout(timer);
-      timer = setTimeout(saveCurrent, 150);
+      timer = setTimeout(() => saveCurrent(), 150);
     };
     window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('pagehide', saveCurrent);
+    window.addEventListener('pagehide', onPageHide);
     for (const type of READER_INPUT) window.addEventListener(type, onInput, { capture: true, passive: true });
     return () => {
       clearTimeout(timer);
       window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('pagehide', saveCurrent);
+      window.removeEventListener('pagehide', onPageHide);
       for (const type of READER_INPUT) window.removeEventListener(type, onInput, true);
       save();
       // The next entry is current by now, and a new one copies the mode of the entry it was opened from.
