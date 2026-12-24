@@ -185,15 +185,22 @@ function cardRows(cards: HTMLElement[], toPrint: number): Map<HTMLElement, CardR
   return rows;
 }
 
+/** The text of an element with each formula in it once: KaTeX's HTML holds its MathML, its source and its drawn letters. */
+function shownText(el: Element | null): string {
+  if (!el) return '';
+  if (el.matches('annotation, .katex-html')) return '';
+  return Array.from(el.childNodes, (n) => (n instanceof Element ? shownText(n) : (n.textContent ?? ''))).join('');
+}
+
 /** The name a scrolling formula gets: "Formula 4.1: label" for a numbered one, as in the reader. */
 function printFormulaName(el: HTMLElement): string {
   const numbered = el.closest<HTMLElement>('.numbered-formula[data-formula-id]');
   if (numbered) {
     const id = numbered.dataset.formulaId ?? '';
-    return formulaName(id, numbered.querySelector('.formula-header')?.textContent?.replace(`(${id})`, '').trim());
+    return formulaName(id, shownText(numbered.querySelector('.formula-header')).replace(`(${id})`, '').trim());
   }
   const card = el.closest<HTMLElement>('.formulario-card');
-  if (card) return formulaName(card.id.replace(/^formula-/, ''), card.querySelector('.formula-label')?.textContent?.trim());
+  if (card) return formulaName(card.id.replace(/^formula-/, ''), shownText(card.querySelector('.formula-label')).trim());
   return formulaName();
 }
 
