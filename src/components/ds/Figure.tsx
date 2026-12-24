@@ -1,4 +1,5 @@
 import { ImageOff } from 'lucide-react';
+import { MathText } from '../MathText';
 
 interface FigureProps {
   src: string;
@@ -32,10 +33,10 @@ export function Figure({ src, alt, caption, resolveAsset }: FigureProps) {
           {m ? (
             <>
               <b>{m[1]}</b>
-              {m[2]}
+              <MathText text={m[2]} />
             </>
           ) : (
-            caption
+            <MathText text={caption} />
           )}
         </figcaption>
       )}

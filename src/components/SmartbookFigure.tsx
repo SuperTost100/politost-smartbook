@@ -1,3 +1,5 @@
+import { MathText } from './MathText';
+
 interface SmartbookFigureProps {
   src: string;
   alt: string;
@@ -15,7 +17,7 @@ export function SmartbookFigure({ src, alt, caption, resolveAsset, decoding = 'a
         <div className="smartbook-figure-placeholder" role="img" aria-label={alt}>
           Immagine non trovata: {src}
         </div>
-        {caption && <figcaption>{caption}</figcaption>}
+        {caption && <figcaption><MathText text={caption} print /></figcaption>}
       </figure>
     );
   }
@@ -23,7 +25,7 @@ export function SmartbookFigure({ src, alt, caption, resolveAsset, decoding = 'a
   return (
     <figure className="smartbook-figure">
       <img src={url} alt={alt} loading="eager" decoding={decoding} />
-      {caption && <figcaption>{caption}</figcaption>}
+      {caption && <figcaption><MathText text={caption} print /></figcaption>}
     </figure>
   );
 }

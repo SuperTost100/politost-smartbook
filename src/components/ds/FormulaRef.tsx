@@ -2,9 +2,11 @@ import { useRef, useState } from 'react';
 import type { FocusEvent, KeyboardEvent, MouseEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Popover } from 'antd';
+import { textWithMathToPlain } from '@politost/content-core';
 import type { FormulaRef as FormulaRefData } from '../../types/smartbook';
 import { formulaHtml } from '../../lib/formulaHtmlCache';
 import { useMathTrusted } from '../../context/MathTrustContext';
+import { MathText } from '../MathText';
 import { formulaSheetPath } from '../../lib/sectionRoutes';
 import { useScrollableMath } from '../../hooks/useScrollableMath';
 
@@ -119,12 +121,12 @@ function FormulaPreview({ formula, bookId, popupRef, onKeyDown, onBlur, onMouseD
     <div ref={popupRef} className="sb-fref-pop" onKeyDown={onKeyDown} onBlur={onBlur} onMouseDown={onMouseDown}>
       <div className="sb-fref-pop-head">
         <b>({formula.id})</b>
-        <span>{formula.label}</span>
+        <span><MathText text={formula.label} /></span>
       </div>
       <div
         className="sb-fref-pop-math"
         data-formula-id={formula.id}
-        data-formula-label={formula.label}
+        data-formula-label={textWithMathToPlain(formula.label)}
         dangerouslySetInnerHTML={{ __html: formulaHtml(formula.latex, mathTrusted) }}
       />
       {bookId && (

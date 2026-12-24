@@ -2,6 +2,7 @@ import { memo } from 'react';
 import type { Chapter, FormulaRef } from '../../types/smartbook';
 import { renderFormulaHtml } from '../../lib/formulaRender';
 import { useMathTrusted } from '../../context/MathTrustContext';
+import { MathText } from '../../components/MathText';
 import { printIds } from '../../lib/printLinks';
 import { printFormulaHtml, usePrintMathml, type PrintMathml } from '../formulaMode';
 
@@ -51,7 +52,7 @@ const FormularioChapter = memo(function FormularioChapter({ chapter, heading }: 
             <div key={f.id} className="formulario-card" id={printIds.formulaCard(f.id)}>
               <div className="formulario-card-header">
                 <span className="formula-num">({f.id})</span>
-                <span className="formula-label">{f.label}</span>
+                <span className="formula-label"><MathText text={f.label} print /></span>
               </div>
               <div className="formulario-card-body" dangerouslySetInnerHTML={{ __html: formulaHtml(f, mathTrusted, mathml) }} />
             </div>

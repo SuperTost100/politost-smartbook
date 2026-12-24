@@ -1,3 +1,4 @@
+import { renderTextWithMath } from '@politost/content-core';
 import type { BoxBlock, ContentBlock, InlineSegment } from './renderContent';
 
 /** The look a box takes: the six kinds of variant A share four. */
@@ -70,7 +71,8 @@ export function boxTitleKey(title: InlineSegment[] | undefined): string | undefi
  * Weierstrass) would show the name twice, so the box hides that label.
  */
 export function labelRepeatsTitle(label: string | undefined, titleKey: string | undefined): boolean {
-  return titleKey !== undefined && label !== undefined && comparable(label) === titleKey;
+  // The label goes through the renderer of the titles, so a formula in both compares as the same text.
+  return titleKey !== undefined && label !== undefined && boxTitleKey([{ type: 'text', html: renderTextWithMath(label) }]) === titleKey;
 }
 
 /**

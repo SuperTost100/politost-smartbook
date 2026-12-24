@@ -68,6 +68,7 @@ test('a title with entities or inline math compares as its text', () => {
   assert.equal(labelRepeatsTitle('cauchy & riemann', boxTitleKey(amp.title)), true);
   const [math] = boxes(':::theorem{title="limite di $x^2$"}\nA.\n:::');
   assert.equal(labelRepeatsTitle('limite di', boxTitleKey(math.title)), false);
+  assert.equal(labelRepeatsTitle('Limite di $x^2$', boxTitleKey(math.title)), true);
 });
 
 test('a box of a few paragraphs or a figure with a caption line is short, a longer one is not', () => {
