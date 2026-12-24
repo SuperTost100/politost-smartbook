@@ -1,8 +1,10 @@
 import { memo, useRef } from 'react';
 import { Link } from 'react-router-dom';
+import { textWithMathToPlain } from '@politost/content-core';
 import type { FormulaRef } from '../../types/smartbook';
 import { formulaHtml } from '../../lib/formulaHtmlCache';
 import { useMathTrusted } from '../../context/MathTrustContext';
+import { MathText } from '../MathText';
 import { useScrollableMath } from '../../hooks/useScrollableMath';
 
 interface FormulaCardProps {
@@ -41,12 +43,12 @@ export const FormulaCard = memo(function FormulaCard({ chapter, title, titleHref
           <div key={f.id} className="sb-fcard-row" id={`formula-${f.id}`}>
             <Link to={hrefFor(f)} className="sb-fcard-link">
               <span className="sb-fcard-num">({f.id})</span>
-              <span className="sb-fcard-label">{f.label}</span>
+              <span className="sb-fcard-label"><MathText text={f.label} /></span>
             </Link>
             <div
               className="sb-fcard-math"
               data-formula-id={f.id}
-              data-formula-label={f.label}
+              data-formula-label={textWithMathToPlain(f.label)}
               dangerouslySetInnerHTML={{ __html: formulaHtml(f.latex, mathTrusted) }}
             />
           </div>

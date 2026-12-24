@@ -639,7 +639,7 @@ test.describe('Print preview of wide formulas', () => {
     await page.setViewportSize({ width: 375, height: 800 });
     await page.goto(`/libro/${WIDE_BOOK.id}/stampa/capitolo/lunghe`, PRINT_GOTO_OPTIONS);
     await expect(page.getByRole('button', { name: 'Stampa o salva PDF' })).toBeEnabled();
-    const numbered = page.getByRole('group', { name: 'Formula 1.1: Una formula numerata lunga' });
+    const numbered = page.getByRole('group', { name: 'Formula 1.1: Una formula numerata lunga con Kp' });
     await expect(numbered).toHaveAttribute('tabindex', '0');
     await expect(numbered).toHaveAttribute('data-wide', '');
     await expect(page.locator('.print-sheet .katex[data-wide]')).toHaveAttribute('aria-label', 'Formula');

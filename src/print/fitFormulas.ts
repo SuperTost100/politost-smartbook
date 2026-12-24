@@ -187,14 +187,8 @@ function cardRows(cards: HTMLElement[], toPrint: number): Map<HTMLElement, CardR
 
 /** The name a scrolling formula gets: "Formula 4.1: label" for a numbered one, as in the reader. */
 function printFormulaName(el: HTMLElement): string {
-  const numbered = el.closest<HTMLElement>('.numbered-formula[data-formula-id]');
-  if (numbered) {
-    const id = numbered.dataset.formulaId ?? '';
-    return formulaName(id, numbered.querySelector('.formula-header')?.textContent?.replace(`(${id})`, '').trim());
-  }
-  const card = el.closest<HTMLElement>('.formulario-card');
-  if (card) return formulaName(card.id.replace(/^formula-/, ''), card.querySelector('.formula-label')?.textContent?.trim());
-  return formulaName();
+  const box = el.closest<HTMLElement>('.numbered-formula[data-formula-id], .formulario-card');
+  return formulaName(box?.dataset.formulaId, box?.dataset.formulaLabel);
 }
 
 const round = (fit: number) => (Math.floor(fit * 1000) / 1000).toString();

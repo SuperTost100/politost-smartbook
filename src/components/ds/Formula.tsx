@@ -1,6 +1,8 @@
+import { textWithMathToPlain } from '@politost/content-core';
 import type { FormulaRef } from '../../types/smartbook';
 import { formulaHtml } from '../../lib/formulaHtmlCache';
 import { useMathTrusted } from '../../context/MathTrustContext';
+import { MathText } from '../MathText';
 
 /**
  * A numbered display formula: math centred, number chip right, label below. `showLabel` false leaves
@@ -15,11 +17,11 @@ export function Formula({ formula, showLabel = true }: { formula: FormulaRef; sh
         // KaTeX output is sanitized. A wide formula scrolls in this box, which useScrollableMath then
         // makes a named Tab stop: the number and label give the name.
         data-formula-id={formula.id}
-        data-formula-label={formula.label}
+        data-formula-label={textWithMathToPlain(formula.label)}
         dangerouslySetInnerHTML={{ __html: html }}
       />
       <span className="sb-formula-num">({formula.id})</span>
-      {showLabel && <div className="sb-formula-label">{formula.label}</div>}
+      {showLabel && <div className="sb-formula-label"><MathText text={formula.label} /></div>}
     </div>
   );
 }

@@ -99,7 +99,7 @@ export const WIDE_BOOK: TestBook = {
         '## p1 | Una somma lunga', '',
         'Una formula più larga della colonna:', '',
         `$$S = ${WIDE}$$`, '',
-        ':::formula{id="1.1" label="Una formula numerata lunga"}', `$$S = ${LONG}$$`, ':::', '',
+        ':::formula{id="1.1" label="Una formula numerata lunga con $K_p$"}', `$$S = ${LONG}$$`, ':::', '',
         ':::formula{id="1.3" label="Una formula numerata larghissima"}', `$$S = ${WIDE}$$`, ':::', '',
         'Una più corta:', '',
         `$$M = ${MEDIUM}$$`, '',

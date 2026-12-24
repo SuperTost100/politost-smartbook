@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { processImageBlocks } from '@politost/content-core';
 
 type Props = {
   content: string;
@@ -95,4 +96,22 @@ test('print shows every proof and solution open, under a plain label, with no co
   assert.equal(solution.querySelector('.sb-box-label')?.textContent, 'Svolgimento');
   assert.equal(solution.querySelector('.sb-box-fold-body')?.textContent, 'Primo passo.Secondo passo.');
   assert.equal(host.querySelector('.sb-box-fold[data-fold="proof"] .sb-box-fold-body')?.textContent, 'Dimostrazione.');
+});
+
+test('a caption and the name of a formula draw their formulas, on screen and in print', () => {
+  const formula = { id: '1.1', chapter: 1, number: 1, label: 'Relazione tra $K_p$ e $K_c$', latex: '$$K_p = K_c$$' };
+  // The chapter parser turns an image block into this marker.
+  const content = processImageBlocks(':::image{src="assets/a.svg" alt="Una retta" caption="Fig. 1.1 — Da $\\bar{x}$ a <b>"}\n:::\n\n<!--FORMULA:1.1-->');
+  for (const variant of ['screen', 'print'] as const) {
+    const host = render({ content, variant, formulaIndex: new Map([['1.1', formula]]) });
+    const caption = host.querySelector('figcaption')!;
+    assert.equal(caption.querySelectorAll('.katex').length, 1, variant);
+    assert.match(caption.textContent!, /Fig\. 1\.1.*Da .* a <b>$/s);
+    const name = host.querySelector(variant === 'screen' ? '.sb-formula-label' : '.formula-header')!;
+    assert.equal(name.querySelectorAll('.katex').length, 2, variant);
+    assert.ok(!name.textContent!.includes('$'));
+  }
+  const screen = render({ content, formulaIndex: new Map([['1.1', formula]]) });
+  // The scroll box takes its accessible name from here, so it holds no markup.
+  assert.equal(screen.querySelector('.sb-formula-math')?.getAttribute('data-formula-label'), 'Relazione tra Kp e Kc');
 });

@@ -1,6 +1,7 @@
 import { Fragment, memo, useId, useLayoutEffect, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronDown, Landmark, ListChecks, MessageSquareText, Pencil, Tag, TriangleAlert } from 'lucide-react';
+import { textWithMathToPlain } from '@politost/content-core';
 import type { FormulaRef } from '../types/smartbook';
 import type { BoxBlock, BoxName, ContentBlock, InlineSegment } from '../lib/renderContent';
 import { boxElementId, boxIsShort, boxTitleKey, boxTone, boxWord, labelRepeatsTitle } from '../lib/boxes';
@@ -362,6 +363,7 @@ function renderBlock(block: ContentBlock, ctx: RenderContext) {
           className="numbered-formula"
           data-formula-id={f.id}
           data-formula-chapter={f.chapter}
+          data-formula-label={textWithMathToPlain(f.label)}
           dangerouslySetInnerHTML={{ __html: printedFormulaHtml(f, ctx, showLabel) }}
         />
       );

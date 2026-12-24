@@ -98,6 +98,8 @@ Reference in text: `{{formula:2.1}}` (keep spaces around markers).
 :::
 ```
 
+The caption, and the label of a numbered formula, can hold formulas in dollars since format 1.6: `caption="Fig. 2.1 — From $\bar{x}$ to $x_0$"`. A label has no `}`, so write `$\mathbb R^3$` there. The alt text is plain text.
+
 ### Definitions, theorems and other boxes (format 1.3)
 
 ```markdown
